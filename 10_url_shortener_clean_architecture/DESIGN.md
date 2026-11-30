@@ -13,7 +13,7 @@
 | `Url` | domain | `domain.py` | 正しい URL（http/https・ホスト名あり）だけを表す値 | 済 |
 | `InvalidUrlError` | domain | `domain.py` | 不正な URL を作ろうとしたときの例外 | 済 |
 | `ShortenUrl` | usecases | `usecases.py` | URL を受け取り、コードを作って保存先に書き留め、コードを返す | 済 |
-| `ResolveUrl` | usecases | `usecases.py` | コードを受け取り、保存先を見に行って元の URL を返す | 未 |
+| `ResolveUrl` | usecases | `usecases.py` | コードを受け取り、保存先を見に行って元の URL を返す | 済 |
 | `CodeGenerator` | usecases | `usecases.py` | コード生成器の約束ごと（Protocol） | 済 |
 | `UrlRepository` | usecases | `usecases.py` | 保存先の約束ごと（Protocol）。「書き留める」と「見に行く」ができる | 済 |
 | `InMemoryUrlRepository` | adapters | `adapters.py` | `dict` で「コード → URL」を覚える保存先。プログラムを終えると消える | 済 |

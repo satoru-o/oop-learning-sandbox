@@ -1,5 +1,5 @@
 from shortener.adapters import InMemoryUrlRepository
-from shortener.usecases import ShortenUrl
+from shortener.usecases import ResolveUrl, ShortenUrl
 
 
 class FixedCodeGenerator:
@@ -24,3 +24,19 @@ def test_作ったコードとURLを保存先に書き留める():
         "abc123"), repository=repository)
     shorten.execute("https://example.com/very/long/path")
     assert repository.find("abc123") == "https://example.com/very/long/path"
+
+
+def test_コードを渡すと保存先に書き留めた元のURLを返す():
+    repository = InMemoryUrlRepository()
+    repository.save("abc123", "https://example.com/very/long/path")
+    resolve = ResolveUrl(repository=repository)
+    assert resolve.execute("abc123") == "https://example.com/very/long/path"
+
+
+def test_短縮して返ってきたコードで元のURLを取り出せる():
+    repository = InMemoryUrlRepository()
+    shorten = ShortenUrl(generator=FixedCodeGenerator(
+        "abc123"), repository=repository)
+    resolve = ResolveUrl(repository=repository)
+    code = shorten.execute("https://example.com/very/long/path")
+    assert resolve.execute(code) == "https://example.com/very/long/path"

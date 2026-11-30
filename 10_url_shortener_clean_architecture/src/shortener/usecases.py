@@ -20,3 +20,11 @@ class ShortenUrl:
         code = self._generator.generate()
         self._repository.save(code, url)
         return code
+
+
+class ResolveUrl:
+    def __init__(self, repository: UrlRepository):
+        self._repository = repository
+
+    def execute(self, code: str) -> str | None:
+        return self._repository.find(code)
