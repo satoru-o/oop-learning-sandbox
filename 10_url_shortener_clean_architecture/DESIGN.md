@@ -12,6 +12,7 @@
 | --- | --- | --- | --- | --- |
 | `Url` | domain | `domain.py` | 正しい URL（http/https・ホスト名あり）だけを表す値 | 済 |
 | `InvalidUrlError` | domain | `domain.py` | 不正な URL を作ろうとしたときの例外 | 済 |
+| `CodeNotFoundError` | domain | `domain.py` | 保存先にないコードで URL を取り出そうとしたときの例外 | 済 |
 | `ShortenUrl` | usecases | `usecases.py` | URL を受け取り、コードを作って保存先に書き留め、コードを返す | 済 |
 | `ResolveUrl` | usecases | `usecases.py` | コードを受け取り、保存先を見に行って元の URL を返す | 済 |
 | `CodeGenerator` | usecases | `usecases.py` | コード生成器の約束ごと（Protocol） | 済 |
@@ -34,7 +35,7 @@ main ──作って渡す──▶ adapters
 usecases（ShortenUrl / ResolveUrl / UrlRepository / CodeGenerator）
  │
  ▼
-domain（Url / InvalidUrlError）
+domain（Url / InvalidUrlError / CodeNotFoundError）
 ```
 
 - 矢印は「import している」。どれも内側へ向いている
@@ -53,11 +54,10 @@ domain（Url / InvalidUrlError）
 ### resolve
 1. CLI が引数からコードを受け取り、`ResolveUrl` に渡す
 2. `ResolveUrl` が保存先を見に行く
-3. 見つかれば URL を返し、CLI が表示する。なければエラーにし、CLI がメッセージと終了コードに変える
+3. 見つかれば URL を返し、CLI が表示する。なければ `CodeNotFoundError` を投げ、CLI がメッセージと終了コードに変える
 
 ## 4. まだ決めていないこと
 
 - コードの型: `str` のままか、`ShortCode` という値オブジェクトにするか
-- 存在しないコードの表し方: 例外か、`None` を返すか（T5）
 - 要求3のために、保存先に「URL からコードを引く」操作が要るか（T7）
 - ユースケースの戻り値: `str` か、専用のデータ型か（README の問4）

@@ -1,4 +1,6 @@
+import pytest
 from shortener.adapters import InMemoryUrlRepository
+from shortener.domain import CodeNotFoundError
 from shortener.usecases import ResolveUrl, ShortenUrl
 
 
@@ -40,3 +42,9 @@ def test_短縮して返ってきたコードで元のURLを取り出せる():
     resolve = ResolveUrl(repository=repository)
     code = shorten.execute("https://example.com/very/long/path")
     assert resolve.execute(code) == "https://example.com/very/long/path"
+
+
+def test_保存先にないコードを渡すと例外を投げる():
+    resolve = ResolveUrl(repository=InMemoryUrlRepository())
+    with pytest.raises(CodeNotFoundError, match="nothing"):
+        resolve.execute("nothing")

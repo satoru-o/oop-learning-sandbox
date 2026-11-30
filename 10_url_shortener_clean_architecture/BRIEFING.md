@@ -46,3 +46,23 @@
   - `ResolveUrl` を作るときの引数の書き方：`ShortenUrl` と同じく、キーワード引数 `repository=` で保存先を渡す形にする（Red のテストでこの形に決める）
   - 決めた：`ResolveUrl.execute` の戻り値は `str`。`ShortenUrl.execute(url: str) -> str` と揃え、保存先も `str` のまま扱う
   - 保存先にないコードを渡されたときにどうするか：T5 で決める。T4 のテストでは扱わない
+
+### T5：存在しないコードを `ResolveUrl` に渡すとエラーになる
+
+- 使う側：本番では、T9 で作る CLI の `resolve` が `ResolveUrl.execute(code)` を呼び、見つからなかったことをメッセージと終了コードに変える。CLI はまだないので、T5 ではテストが CLI の代わりに `ResolveUrl.execute` を呼ぶ
+- `ResolveUrl` が使う部品：`UrlRepository.find(code)`。見つからないとき、`InMemoryUrlRepository.find` は `None` を返す（`dict.get` の戻り値）
+- 触るファイル：
+  - `tests/test_usecases_ca.py`：Claude が Red のテストを足す
+  - `src/shortener/usecases.py`：Green で `ResolveUrl.execute` を直す
+  - `src/shortener/domain.py`：Green で見つからないことを表す例外クラスを足す
+- Test List：
+  - [x] 何も `save` していない保存先を渡した `ResolveUrl` に `"nothing"` を渡すと、`CodeNotFoundError` が投げられ、メッセージに `"nothing"` が入る
+- 決めたこと：
+  - 見つからないときは例外を投げる。`None` は返さない
+  - 例外クラスは domain の `domain.py` に、`InvalidUrlError` と並べて置く
+  - `UrlRepository.find` は `str | None` のまま。`None` を例外に変えるのは `ResolveUrl`。保存先ごとに同じ処理を書かなくてよい
+  - 例外クラスの名前は `CodeNotFoundError`（`InvalidUrlError` と同じく「何がどうだったか + Error」）
+  - `InvalidUrlError` と同じく、例外のメッセージに渡されたコードを入れる。T9 の CLI がエラー表示に使える
+- Refactor で直したこと：
+  - `ResolveUrl.execute` の戻り値の型注釈を `str | None` から `str` にした。見つからないときは例外を投げ、`None` を返さなくなったため
+  - 見つからないことの確かめ方を `if not url:` から `if url is None:` にした。`find` が「見つからない」を表すのに使う `None` だけを確かめる

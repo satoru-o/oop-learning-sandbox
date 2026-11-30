@@ -6,6 +6,10 @@ class InvalidUrlError(Exception):
     """不正なURLエラー"""
 
 
+class CodeNotFoundError(Exception):
+    """存在しないコードエラー"""
+
+
 @dataclass(frozen=True)
 class Url:
     value: str

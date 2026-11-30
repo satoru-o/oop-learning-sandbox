@@ -1,5 +1,7 @@
 from typing import Protocol
 
+from shortener.domain import CodeNotFoundError
+
 
 class CodeGenerator(Protocol):
     def generate(self) -> str: ...
@@ -26,5 +28,8 @@ class ResolveUrl:
     def __init__(self, repository: UrlRepository):
         self._repository = repository
 
-    def execute(self, code: str) -> str | None:
-        return self._repository.find(code)
+    def execute(self, code: str) -> str:
+        url = self._repository.find(code)
+        if url is None:
+            raise CodeNotFoundError(code)
+        return url
