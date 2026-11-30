@@ -1,6 +1,6 @@
 from typing import Protocol
 
-from shortener.domain import CodeNotFoundError
+from shortener.domain import CodeNotFoundError, Url
 
 
 class CodeGenerator(Protocol):
@@ -19,8 +19,11 @@ class ShortenUrl:
         self._repository = repository
 
     def execute(self, url: str) -> str:
+        # 不正な URL なら InvalidUrlError を投げる
+        valid_url = Url(url)
+
         code = self._generator.generate()
-        self._repository.save(code, url)
+        self._repository.save(code, valid_url.value)
         return code
 
 

@@ -1,6 +1,6 @@
 import pytest
 from shortener.adapters import InMemoryUrlRepository
-from shortener.domain import CodeNotFoundError
+from shortener.domain import CodeNotFoundError, InvalidUrlError
 from shortener.usecases import ResolveUrl, ShortenUrl
 
 
@@ -48,3 +48,21 @@ def test_保存先にないコードを渡すと例外を投げる():
     resolve = ResolveUrl(repository=InMemoryUrlRepository())
     with pytest.raises(CodeNotFoundError, match="nothing"):
         resolve.execute("nothing")
+
+
+def test_不正なURLを渡すと例外を投げる():
+    shorten = ShortenUrl(generator=FixedCodeGenerator("abc123"),
+                         repository=InMemoryUrlRepository())
+    with pytest.raises(InvalidUrlError, match="ftp://example.com"):
+        shorten.execute("ftp://example.com")
+
+
+def test_不正なURLを渡したあとそのコードで引くと見つからない():
+    repository = InMemoryUrlRepository()
+    shorten = ShortenUrl(generator=FixedCodeGenerator(
+        "abc123"), repository=repository)
+    resolve = ResolveUrl(repository=repository)
+    with pytest.raises(InvalidUrlError):
+        shorten.execute("ftp://example.com")
+    with pytest.raises(CodeNotFoundError):
+        resolve.execute("abc123")

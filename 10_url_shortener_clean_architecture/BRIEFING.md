@@ -66,3 +66,25 @@
 - Refactor で直したこと：
   - `ResolveUrl.execute` の戻り値の型注釈を `str | None` から `str` にした。見つからないときは例外を投げ、`None` を返さなくなったため
   - 見つからないことの確かめ方を `if not url:` から `if url is None:` にした。`find` が「見つからない」を表すのに使う `None` だけを確かめる
+
+### T6：`ShortenUrl` に不正な URL を渡すとエラーになる（要求4）
+
+- 使う側：本番では、T9 で作る CLI の `shorten` が `ShortenUrl.execute(url)` を呼び、不正な URL だったことをメッセージと終了コードに変える。CLI はまだないので、T6 ではテストが CLI の代わりに `ShortenUrl.execute` を呼ぶ
+- `ShortenUrl` が使う部品：domain の `Url`。`Url(value)` は、http/https でないときやホスト名がないときに `InvalidUrlError` を投げる（作り終えて、`test_domain_ca.py` でテスト済み）
+- 検査する場所：`DESIGN.md` の「3. 処理の流れ」の shorten の2番に、「`ShortenUrl` が `Url` を作って検査する」と書いてある。T6 はこのとおりに作る
+- 触るファイル：
+  - `tests/test_usecases_ca.py`：Claude が Red のテストを足す
+  - `src/shortener/usecases.py`：Green で `ShortenUrl.execute` を直す
+  - 前からある `ShortenUrl` のテストは、どれも `https://example.com/very/long/path` を渡しているので、`Url` の検査を通る
+- Test List：
+  - [x] `ShortenUrl.execute("ftp://example.com")` を呼ぶと `InvalidUrlError` が投げられ、メッセージに `"ftp://example.com"` が入る
+  - [x] `ShortenUrl` と `ResolveUrl` に同じ保存先を渡す。`ShortenUrl.execute("ftp://example.com")` が `InvalidUrlError` を投げたあと、生成器が返すはずだった `"abc123"` を `ResolveUrl.execute` に渡すと `CodeNotFoundError` が投げられる（不正な URL は保存先に書き留めない）
+- 決めたこと：
+  - `ShortenUrl.execute` の引数は `str` のまま。`ShortenUrl` が中で `Url` を作って検査する。CLI は domain の `Url` を知らなくてよい
+  - 保存先に書き留める値は `str` のまま。`UrlRepository.save(code, url: str)` の約束は変えない。`ResolveUrl` の戻り値 `str` ともそろう
+  - `ShortenUrl` は `InvalidUrlError` を受け止めず、そのまま外へ通す。T5 の `CodeNotFoundError` と同じく、CLI は domain の例外を `except` する
+  - 2件目は `repository.find` を直接見ずに、`ResolveUrl` で引いて確かめる。利用者の操作の順（shorten に失敗してから resolve）に沿わせ、T4 の2件目と同じく2つのユースケースをつなぐ形にする
+- まだ決めていないこと：なし
+- Refactor で直したこと：
+  - `Url(url)` の戻り値を `valid_url` で受け、`save(code, valid_url.value)` に渡すようにした。検査を通った値を保存していると読める
+  - その行に「不正な URL なら `InvalidUrlError` を投げる」とコメントを足した。作ったオブジェクトを捨てずに使うようになっても、この行が検査を兼ねていることは `Url` の中身を見ないとわからないため
