@@ -7,3 +7,9 @@ class InMemoryUrlRepository:
 
     def find(self, code: str) -> str | None:
         return self._table.get(code)
+
+    def find_code(self, url: str) -> str | None:
+        for saved_code, saved_url in self._table.items():
+            if url == saved_url:
+                return saved_code
+        return None

@@ -14,6 +14,16 @@ class FixedCodeGenerator:
         return self.code
 
 
+class SequenceCodeGenerator:
+    """呼ばれるたびに、渡されたコードを先頭から順に返す、テスト用のコード生成器"""
+
+    def __init__(self, *codes: str):
+        self.codes = list(codes)
+
+    def generate(self) -> str:
+        return self.codes.pop(0)
+
+
 def test_長いURLを渡すと短いコードを返す():
     shorten = ShortenUrl(generator=FixedCodeGenerator("abc123"),
                          repository=InMemoryUrlRepository())
@@ -66,3 +76,21 @@ def test_不正なURLを渡したあとそのコードで引くと見つから�
         shorten.execute("ftp://example.com")
     with pytest.raises(CodeNotFoundError):
         resolve.execute("abc123")
+
+
+def test_同じURLを2回短縮すると同じコードを返す():
+    shorten = ShortenUrl(generator=SequenceCodeGenerator("abc123", "xyz789"),
+                         repository=InMemoryUrlRepository())
+    first = shorten.execute("https://example.com/very/long/path")
+    second = shorten.execute("https://example.com/very/long/path")
+    assert first == "abc123"
+    assert second == "abc123"
+
+
+def test_違うURLを短縮すると違うコードを返す():
+    shorten = ShortenUrl(generator=SequenceCodeGenerator("abc123", "xyz789"),
+                         repository=InMemoryUrlRepository())
+    first = shorten.execute("https://example.com/very/long/path")
+    second = shorten.execute("https://example.com/another/path")
+    assert first == "abc123"
+    assert second == "xyz789"

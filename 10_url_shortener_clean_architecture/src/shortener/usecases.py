@@ -12,6 +12,8 @@ class UrlRepository(Protocol):
 
     def find(self, code: str) -> str | None: ...
 
+    def find_code(self, url: str) -> str | None: ...
+
 
 class ShortenUrl:
     def __init__(self, generator: CodeGenerator, repository: UrlRepository):
@@ -22,6 +24,13 @@ class ShortenUrl:
         # 不正な URL なら InvalidUrlError を投げる
         valid_url = Url(url)
 
+        # URL がすでに登録済みか調べ、存在すれば code 取得
+        code = self._repository.find_code(valid_url.value)
+
+        if code is not None:
+            return code
+
+        # URL が新規ならば新しく code を発行し登録
         code = self._generator.generate()
         self._repository.save(code, valid_url.value)
         return code

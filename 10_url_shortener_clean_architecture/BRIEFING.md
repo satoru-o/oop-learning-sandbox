@@ -88,3 +88,30 @@
 - Refactor で直したこと：
   - `Url(url)` の戻り値を `valid_url` で受け、`save(code, valid_url.value)` に渡すようにした。検査を通った値を保存していると読める
   - その行に「不正な URL なら `InvalidUrlError` を投げる」とコメントを足した。作ったオブジェクトを捨てずに使うようになっても、この行が検査を兼ねていることは `Url` の中身を見ないとわからないため
+
+### T7：同じ URL を2回短縮すると、同じコードを返す（要求3）
+
+- 使う側：本番では、T9 で作る CLI の `shorten` が `ShortenUrl.execute(url)` を呼ぶ。同じ URL で2回 `shorten` されても、CLI は返ってきたコードを表示するだけ。CLI はまだないので、T7 ではテストが CLI の代わりに `ShortenUrl.execute` を2回呼ぶ
+- `ShortenUrl` が今使っている部品：
+  - `CodeGenerator.generate()`：新しいコードを作る
+  - `UrlRepository.save(code, url)`：「コード → URL」を書き留める
+  - `UrlRepository.find(code)`：コードから URL を引く。`ShortenUrl` はまだ使っていない
+- テスト用の生成器：前からある `FixedCodeGenerator` は、何回呼んでもいつも同じコードを返す。これで2回短縮すると、今のコードのままでも同じコードが返り、テストが最初から通ってしまう。そこで、呼ばれるたびに違うコードを順に返す `SequenceCodeGenerator` をテストファイルに足す
+- 触るファイル：
+  - `tests/test_usecases_ca.py`：Claude が `SequenceCodeGenerator` と Red のテストを足す
+  - `src/shortener/usecases.py`：Green で `ShortenUrl.execute` を直す
+  - ほかに触るファイルがあるかは、下の「まだ決めていないこと」しだい
+  - 前からあるテストの呼び出しは変わらない（`ShortenUrl` の `__init__` の引数は変えないので）
+- Test List：
+  - [x] 生成器が1回目に `"abc123"`、2回目に `"xyz789"` を返すようにしておく。`https://example.com/very/long/path` を2回 `ShortenUrl.execute` すると、2回とも `"abc123"` が返る
+  - [x] 同じ生成器で、違う URL を1回ずつ短縮すると、1回目は `"abc123"`、2回目は `"xyz789"` が返る（今のコードでも通る。Green で「いつも1回目のコードを返す」ような作りになっていないかを確かめる柵）
+- 決めたこと：
+  - `UrlRepository` に `find_code(url) -> str | None` を足す。`find(code)` と同じく、見つからないときは `None` を返す
+  - `ShortenUrl.execute` は、新しいコードを作る前に `find_code` で聞く。見つかればそのコードを返し、生成器は呼ばず、保存もしない
+  - `InMemoryUrlRepository.find_code` は `_table.items()` を総当たりで探す。保存される URL は少ないので、逆向きの `dict` は持たない。遅くなったら直すのは `InMemoryUrlRepository` の中だけで、`ShortenUrl` は変わらない
+  - 「同じ URL」は、文字列がまったく同じときだけ。`https://example.com` と `https://example.com/` のような表記ゆれは別の URL として扱い、別のコードを返す。どちらのコードで引いても同じページが開くので、利用者は困らない。表記ゆれをそろえたくなったら、あとで URL を整える処理を足す
+- まだ決めていないこと：なし
+- Refactor で直したこと：
+  - `ShortenUrl.execute` の `if code:` を `if code is not None:` にした。T5 の `ResolveUrl.execute` と同じく、`find_code` が「見つからない」を表すのに使う `None` だけを確かめる
+  - メソッド名を `url_to_code` から `find_code` にした。`find(code)` と並べたとき、どちらも保存先から引く操作だと読める
+  - `InMemoryUrlRepository.find_code` のループ変数を `_code` / `_url` から `saved_code` / `saved_url` にした。先頭の `_` は「使わない変数」の印としてよく使われるため。引数の `url` と、保存先にあった `saved_url` を読み分けられる

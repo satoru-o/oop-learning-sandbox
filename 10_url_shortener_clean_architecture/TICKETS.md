@@ -12,7 +12,7 @@
 | T4 | `ResolveUrl` にコードを渡すと、元の URL を返す（要求2） | usecases | テスト | 済 |
 | T5 | 存在しないコードを `ResolveUrl` に渡すとエラーになる | usecases | テスト | 済 |
 | T6 | `ShortenUrl` に不正な URL を渡すとエラーになる（要求4） | usecases | テスト | 済 |
-| T7 | 同じ URL を2回短縮すると、同じコードを返す（要求3） | usecases | テスト | 未着手 |
+| T7 | 同じ URL を2回短縮すると、同じコードを返す（要求3） | usecases | テスト | 済 |
 | T8 | 本物のコード生成器（ランダム）を作る | adapters | テスト | 未着手 |
 | T9 | CLI で `shorten` / `resolve` が動き、組み立てを main の1か所に置く | adapters / main | テスト | 未着手 |
 | T10 | 保存先を JSON ファイル版に替えても、usecases は変わらない | adapters | テスト | 未着手 |
