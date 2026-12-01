@@ -1,5 +1,5 @@
 import pytest
-from shortener.adapters import InMemoryUrlRepository
+from shortener.adapters import HashCodeGenerator, InMemoryUrlRepository
 from shortener.domain import CodeNotFoundError, InvalidUrlError
 from shortener.usecases import ResolveUrl, ShortenUrl
 
@@ -10,7 +10,7 @@ class FixedCodeGenerator:
     def __init__(self, code: str):
         self.code = code
 
-    def generate(self) -> str:
+    def generate(self, url: str) -> str:
         return self.code
 
 
@@ -20,7 +20,7 @@ class SequenceCodeGenerator:
     def __init__(self, *codes: str):
         self.codes = list(codes)
 
-    def generate(self) -> str:
+    def generate(self, url: str) -> str:
         return self.codes.pop(0)
 
 
@@ -94,3 +94,13 @@ def test_違うURLを短縮すると違うコードを返す():
     second = shorten.execute("https://example.com/another/path")
     assert first == "abc123"
     assert second == "xyz789"
+
+
+def test_ハッシュの生成器で短縮したコードで元のURLを取り出せる():
+    generator = HashCodeGenerator(salt="test-salt")
+    repository = InMemoryUrlRepository()
+    shorten = ShortenUrl(generator=generator, repository=repository)
+    resolve = ResolveUrl(repository=repository)
+    code = shorten.execute("https://example.com/very/long/path")
+    assert code == generator.generate("https://example.com/very/long/path")
+    assert resolve.execute(code) == "https://example.com/very/long/path"

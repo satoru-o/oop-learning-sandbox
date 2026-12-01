@@ -15,21 +15,21 @@
 | `CodeNotFoundError` | domain | `domain.py` | 保存先にないコードで URL を取り出そうとしたときの例外 | 済 |
 | `ShortenUrl` | usecases | `usecases.py` | URL を受け取って `Url` で検査し、コードを作って保存先に書き留め、コードを返す。すでに短縮してある URL なら、そのときのコードを返す | 済 |
 | `ResolveUrl` | usecases | `usecases.py` | コードを受け取り、保存先を見に行って元の URL を返す | 済 |
-| `CodeGenerator` | usecases | `usecases.py` | コード生成器の約束ごと（Protocol） | 済 |
+| `CodeGenerator` | usecases | `usecases.py` | コード生成器の約束ごと（Protocol）。`generate(url)` で URL からコードを作る | 済 |
 | `UrlRepository` | usecases | `usecases.py` | 保存先の約束ごと（Protocol）。「書き留める」（`save`）、「コードから URL を引く」（`find`）、「URL からコードを引く」（`find_code`）ができる | 済 |
 | `InMemoryUrlRepository` | adapters | `adapters.py` | `dict` で「コード → URL」を覚える保存先。URL からコードを引くときは総当たりで探す。プログラムを終えると消える | 済 |
 | `JsonFileUrlRepository` | adapters | `adapters.py` | JSON ファイルで覚える保存先。プログラムを終えても残る | 未 |
-| `RandomCodeGenerator` | adapters | `adapters.py` | ランダムなコードを作る | 未 |
+| `HashCodeGenerator` | adapters | `adapters.py` | 固定のソルトを鍵にして URL の HMAC（SHA-256）を取り、base64（URL 用）の先頭7文字をコードにする。同じ URL からはいつも同じコードができる | 済 |
 | CLI | adapters | 未定 | 引数を読んでユースケースを呼び、結果やエラーを表示する | 未 |
 | main | main | `main.py` | 具象クラスを作り、ユースケースに渡して組み立てる | 未 |
 
-テストでは、`CodeGenerator` の代わりに `FixedCodeGenerator`（いつも同じコードを返す）を使う。
+テストでは、`CodeGenerator` の代わりに `FixedCodeGenerator`（いつも同じコードを返す）や `SequenceCodeGenerator`（呼ばれるたびに、渡されたコードを順に返す）を使う。
 
 ## 2. 依存の向き
 
 ```
 main ──作って渡す──▶ adapters
- │                  （InMemoryUrlRepository / RandomCodeGenerator / CLI）
+ │                  （InMemoryUrlRepository / HashCodeGenerator / CLI）
  │                     │ CLI はユースケースを呼ぶ
  ▼                     ▼
 usecases（ShortenUrl / ResolveUrl / UrlRepository / CodeGenerator）
@@ -48,7 +48,7 @@ domain（Url / InvalidUrlError / CodeNotFoundError）
 1. CLI が引数から URL の文字列を受け取り、`ShortenUrl` に渡す
 2. `ShortenUrl` が `Url` を作って検査する（不正なら `InvalidUrlError`）
 3. 保存先に URL からコードを引く。見つかれば、そのコードを返す（5へ）
-4. 見つからなければ、コード生成器でコードを作り、保存先に「コード → URL」を書き留める
+4. 見つからなければ、コード生成器に URL を渡してコードを作り、保存先に「コード → URL」を書き留める
 5. コードを返し、CLI が表示する
 
 ### resolve

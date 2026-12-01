@@ -115,3 +115,35 @@
   - `ShortenUrl.execute` の `if code:` を `if code is not None:` にした。T5 の `ResolveUrl.execute` と同じく、`find_code` が「見つからない」を表すのに使う `None` だけを確かめる
   - メソッド名を `url_to_code` から `find_code` にした。`find(code)` と並べたとき、どちらも保存先から引く操作だと読める
   - `InMemoryUrlRepository.find_code` のループ変数を `_code` / `_url` から `saved_code` / `saved_url` にした。先頭の `_` は「使わない変数」の印としてよく使われるため。引数の `url` と、保存先にあった `saved_url` を読み分けられる
+
+### T8：本物のコード生成器 `HashCodeGenerator`（固定ソルトの HMAC）を作る
+
+- 使う側：`ShortenUrl.execute` が `self._generator.generate(...)` を呼ぶ（T2 から呼んでいる）。今は、テストが `FixedCodeGenerator` と `SequenceCodeGenerator` を渡している。本番では、T9 で作る main が `HashCodeGenerator` を作り、`ShortenUrl` の引数 `generator` に渡す
+- 約束の変更：usecases の `CodeGenerator`（Protocol）を `generate()` から `generate(url: str) -> str` に変える。ハッシュを取るには URL が要るため
+- 触るファイル：
+  - `tests/test_usecases_ca.py`：Claude が `FixedCodeGenerator` と `SequenceCodeGenerator` の `generate` に引数 `url` を足す。`HashCodeGenerator` を `ShortenUrl` に渡すテストを足す
+  - `tests/test_adapters_ca.py`：Claude が `HashCodeGenerator` の Red のテストを足す
+  - `src/shortener/usecases.py`：Green で `CodeGenerator` の約束を変え、`ShortenUrl.execute` から URL を渡す
+  - `src/shortener/adapters.py`：Green で `HashCodeGenerator` を足す
+- Test List：
+  - [x] `generate` が返すコードは7文字
+  - [x] `generate` が返すコードは、英大文字・英小文字・数字・`-`・`_` だけでできている（100個の URL で確かめる）
+  - [x] 同じソルトで同じ URL を渡すと、同じコードが返る
+  - [x] 同じソルトで違う URL を渡すと、違うコードが返る
+  - [x] 同じ URL でも、ソルトが違うと違うコードが返る
+  - [x] `ShortenUrl` に `HashCodeGenerator` と `InMemoryUrlRepository` を渡す。短縮して返ってきたコードは、同じ生成器で `generate(url)` したコードと同じ。そのコードを `ResolveUrl.execute` に渡すと、元の URL が返る
+- 決めたこと：
+  - コードは URL のハッシュから作る。乱数は使わない。同じ URL からは、いつも同じコードができる
+  - ハッシュには、アプリ全体で1つの固定のソルトを混ぜる。混ぜ方は標準ライブラリの `hmac`。ソルトを知らない人は、URL からコードを計算できない
+  - 呼ぶたびに新しいソルトを作る方法はとらない。同じ URL でも毎回違うコードになり、ハッシュにした意味がなくなるため
+  - クラス名は `HashCodeGenerator`。ソルトは `__init__` のキーワード引数 `salt`（`str`）で受け取る。本番では T9 の main が渡す
+  - 使う文字は英大文字・英小文字・数字・`-`・`_` の64種類。`!#$%&?` は、URL の中（`#` はフラグメント、`?` はクエリの始まりなど）でもシェルの中（`&` は背景実行、`$` は変数展開など）でも別の意味を持つので使わない
+  - コードは7文字（64種類で約4.4兆通り）
+  - 7文字に切り詰めたコードが、違う URL どうしでぶつかることは、この章の件数ならまず起きないとみなす。ぶつかったときの手当ては T12（発展・やらなくてもよい）に回す
+- まだ決めていないこと：なし
+- Refactor で直したこと：
+  - `HashCodeGenerator.__init__` の引数 `salt` に型注釈 `str` を付けた。`generate(self, url: str)` とそろえる
+  - `.digest()[:8]` の `[:8]` を外し、HMAC の結果32バイトを丸ごと base64 にするようにした。base64 は先頭から順に変換するので、先頭7文字は変わらない。バイト数と文字数の2回の切り出しが、文字数の1回だけになる
+  - HMAC のオブジェクトを受ける変数の名前を `hashed_url` から `hmac_url` にした。`hmac.new` が返すのはハッシュの結果ではなく、`.digest()` で結果を取り出す HMAC のオブジェクトのため
+  - コードの長さ7に `CODE_LENGTH` という名前を付け、`adapters.py` の定数にした
+  - `import base64` と `import hmac` をアルファベット順に並べた

@@ -4,7 +4,7 @@ from shortener.domain import CodeNotFoundError, Url
 
 
 class CodeGenerator(Protocol):
-    def generate(self) -> str: ...
+    def generate(self, url: str) -> str: ...
 
 
 class UrlRepository(Protocol):
@@ -31,7 +31,7 @@ class ShortenUrl:
             return code
 
         # URL が新規ならば新しく code を発行し登録
-        code = self._generator.generate()
+        code = self._generator.generate(valid_url.value)
         self._repository.save(code, valid_url.value)
         return code
 

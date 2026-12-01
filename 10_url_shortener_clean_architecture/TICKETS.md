@@ -13,10 +13,11 @@
 | T5 | 存在しないコードを `ResolveUrl` に渡すとエラーになる | usecases | テスト | 済 |
 | T6 | `ShortenUrl` に不正な URL を渡すとエラーになる（要求4） | usecases | テスト | 済 |
 | T7 | 同じ URL を2回短縮すると、同じコードを返す（要求3） | usecases | テスト | 済 |
-| T8 | 本物のコード生成器（ランダム）を作る | adapters | テスト | 未着手 |
+| T8 | 本物のコード生成器 `HashCodeGenerator`（固定ソルトの HMAC）を作る | adapters | テスト | 済 |
 | T9 | CLI で `shorten` / `resolve` が動き、組み立てを main の1か所に置く | adapters / main | テスト | 未着手 |
 | T10 | 保存先を JSON ファイル版に替えても、usecases は変わらない | adapters | テスト | 未着手 |
 | T11 | 【発展】HTTP の入口 | adapters | テスト | 未着手 |
+| T12 | 【発展・やらなくてもよい】作ったコードが、違う URL ですでに使われていたら例外を投げる | usecases | テスト | 未着手 |
 
 ## 済んだもの（チケットを切る前）
 
