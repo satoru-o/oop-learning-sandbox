@@ -28,3 +28,8 @@
 | --- | --- | --- |
 | [0001](0001-value-object-field-name.md) | 値オブジェクトの中身は `value` で取り出す | accepted |
 | [0002](0002-value-object-as-frozen-dataclass.md) | 値オブジェクトは frozen dataclass で作る | accepted |
+| [0003](0003-protocol-in-usecases.md) | 保存先とコード生成器の Protocol は、使う側の usecases に置く | accepted |
+| [0004](0004-code-not-found-as-exception.md) | 保存先にないコードは `CodeNotFoundError` にし、`None` を例外に変えるのは `ResolveUrl` | accepted |
+| [0005](0005-shorten-url-validates-with-url.md) | `ShortenUrl` は URL を `str` で受け取り、中で `Url` を作って検査する | accepted |
+| [0006](0006-same-url-by-exact-match-and-find-code.md) | 「同じ URL」は文字列の完全一致とし、保存先に URL からコードを引く `find_code` を足す | accepted |
+| [0007](0007-code-from-hmac-with-fixed-salt.md) | コードは固定ソルトを鍵にした URL の HMAC から作り、URL 用 base64 の先頭7文字にする | accepted |
