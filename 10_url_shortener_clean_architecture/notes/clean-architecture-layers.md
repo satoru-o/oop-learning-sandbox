@@ -133,7 +133,7 @@ class InMemoryUrlRepository:
 ```python
 # main.py
 repository = InMemoryUrlRepository()
-generator = RandomCodeGenerator()
+generator = HashCodeGenerator(salt="...")
 shorten = ShortenUrl(generator=generator, repository=repository)
 ```
 
@@ -152,9 +152,9 @@ shorten = ShortenUrl(generator=generator, repository=repository)
 
 | クリーンアーキテクチャの層 | 本章のモジュール | 主な登場人物 |
 | --- | --- | --- |
-| Entities | `domain.py` | `Url`, `InvalidUrlError` |
+| Entities | `domain.py` | `Url`, `InvalidUrlError`, `CodeNotFoundError` |
 | Use Cases | `usecases.py` | `ShortenUrl`, `ResolveUrl`, `UrlRepository`, `CodeGenerator` |
-| Interface Adapters + Frameworks & Drivers | `adapters.py` など | `InMemoryUrlRepository`, `RandomCodeGenerator`, CLI |
+| Interface Adapters + Frameworks & Drivers | `adapters.py`, `cli.py` | `InMemoryUrlRepository`, `HashCodeGenerator`, `Cli` |
 | 組み立て役 | `main.py` | 具象クラスを作ってユースケースに渡すコード |
 
 本章は、Martin の原典にある入力ポート・出力ポート・Presenter を省いている。

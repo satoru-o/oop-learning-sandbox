@@ -39,8 +39,8 @@
 
 ## ✅ 完成の目安
 
-- [ ] 要求1〜4がテストで守られている
-- [ ] `domain` / `usecases` が `adapters` を import していない
+- [x] 要求1〜4がテストで守られている
+- [x] `domain` / `usecases` が `adapters` を import していない
 - [ ] 保存先をメモリ → JSONファイルに替えても、`usecases` のコードは変わらない
 - [ ] CLI で `shorten <url>` / `resolve <code>` が動く
 
@@ -51,7 +51,7 @@
 ├── adr/             # 設計判断の記録（1件1ファイル）
 ├── notes/           # わかりにくかったことのメモ
 ├── src/
-│   └── shortener/   # domain / usecases / adapters / main
+│   └── shortener/   # domain / usecases / adapters / cli / main
 └── tests/           # test_*_ca.py
 ```
 
