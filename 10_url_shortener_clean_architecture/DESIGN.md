@@ -20,8 +20,8 @@
 | `InMemoryUrlRepository` | adapters | `adapters.py` | `dict` で「コード → URL」を覚える保存先。URL からコードを引くときは総当たりで探す。プログラムを終えると消える | 済 |
 | `JsonFileUrlRepository` | adapters | `adapters.py` | JSON ファイルで覚える保存先。プログラムを終えても残る | 未 |
 | `HashCodeGenerator` | adapters | `adapters.py` | 固定のソルトを鍵にして URL の HMAC（SHA-256）を取り、base64（URL 用）の先頭7文字をコードにする。同じ URL からはいつも同じコードができる | 済 |
-| CLI | adapters | 未定 | 引数を読んでユースケースを呼び、結果やエラーを表示する | 未 |
-| main | main | `main.py` | 具象クラスを作り、ユースケースに渡して組み立てる | 未 |
+| `Cli` | adapters | `cli.py` | `__init__` で `ShortenUrl` と `ResolveUrl` を受け取る。`run(argv)` で引数を `argparse` で読んでユースケースを呼び、結果を標準出力に、エラーを標準エラー出力に出して、終了コードを返す | 済 |
+| main | main | `main.py` | 環境変数 `SHORTENER_SALT` からソルトを読み、具象クラスとユースケースと `Cli` を作って組み立て、`Cli.run(sys.argv[1:])` を呼ぶ | 未 |
 
 テストでは、`CodeGenerator` の代わりに `FixedCodeGenerator`（いつも同じコードを返す）や `SequenceCodeGenerator`（呼ばれるたびに、渡されたコードを順に返す）を使う。
 
@@ -29,8 +29,9 @@
 
 ```
 main ──作って渡す──▶ adapters
- │                  （InMemoryUrlRepository / HashCodeGenerator / CLI）
- │                     │ CLI はユースケースを呼ぶ
+ │                  （adapters.py：InMemoryUrlRepository / HashCodeGenerator）
+ │                  （cli.py：Cli）
+ │                     │ Cli はユースケースを呼ぶ
  ▼                     ▼
 usecases（ShortenUrl / ResolveUrl / UrlRepository / CodeGenerator）
  │
@@ -41,22 +42,25 @@ domain（Url / InvalidUrlError / CodeNotFoundError）
 - 矢印は「import している」。どれも内側へ向いている
 - domain と usecases は adapters を import しない
 - 保存先とコード生成器は、usecases の `Protocol` を import しなくても約束を満たせる
+- `Cli` は usecases と domain を import する。main だけが `Cli` を import する
 
 ## 3. 処理の流れ
 
 ### shorten
-1. CLI が引数から URL の文字列を受け取り、`ShortenUrl` に渡す
+1. `Cli.run` が引数から URL の文字列を受け取り、`ShortenUrl` に渡す
 2. `ShortenUrl` が `Url` を作って検査する（不正なら `InvalidUrlError`）
 3. 保存先に URL からコードを引く。見つかれば、そのコードを返す（5へ）
 4. 見つからなければ、コード生成器に URL を渡してコードを作り、保存先に「コード → URL」を書き留める
-5. コードを返し、CLI が表示する
+5. コードを返し、`Cli.run` が標準出力に表示して 0 を返す。`InvalidUrlError` なら、`Cli.run` がメッセージを標準エラー出力に出して 1 を返す
 
 ### resolve
-1. CLI が引数からコードを受け取り、`ResolveUrl` に渡す
+1. `Cli.run` が引数からコードを受け取り、`ResolveUrl` に渡す
 2. `ResolveUrl` が保存先を見に行く
-3. 見つかれば URL を返し、CLI が表示する。なければ `CodeNotFoundError` を投げ、CLI がメッセージと終了コードに変える
+3. 見つかれば URL を返し、`Cli.run` が標準出力に表示して 0 を返す。なければ `CodeNotFoundError` を投げ、`Cli.run` がメッセージを標準エラー出力に出して 1 を返す
 
 ## 4. まだ決めていないこと
 
 - コードの型: `str` のままか、`ShortCode` という値オブジェクトにするか
-- ユースケースの戻り値: `str` か、専用のデータ型か（README の問4）
+- `-` で始まるコードを `resolve` できるようにする手当て（T9c）
+
+ユースケースの戻り値（README の問4）は、T4 で `str` に決めた。`ShortenUrl.execute` も `ResolveUrl.execute` も `str` を返す

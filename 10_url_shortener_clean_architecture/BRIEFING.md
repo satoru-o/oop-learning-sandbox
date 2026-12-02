@@ -1,6 +1,6 @@
 # 10 打ち合わせ（短縮URL・クリーンアーキテクチャ）
 
-<!-- 10章は途中（T3 まで済）からこのひな形を使い始めた。1〜3節は、その時点のコードを見て書いた。 -->
+<!-- 10章は途中（T3 まで済）からこのひな形を使い始めた。1〜3節は、その時点のコードを見て書き、T9a のあとで今のコードに合わせて直した。 -->
 
 ## 1. 何を作るか
 
@@ -15,19 +15,19 @@
 
 | | shorten | resolve |
 | --- | --- | --- |
-| 入口 | CLI の `shorten <URL>`（T9） | CLI の `resolve <コード>`（T9） |
-| ユースケース | `ShortenUrl.execute(url)`（済） | `ResolveUrl.execute(code)`（T4） |
-| domain | `Url` で URL を検査（T6 でつなぐ） | （なし） |
-| 部品 | `CodeGenerator.generate()`（済）、`UrlRepository.save(code, url)`（済） | `UrlRepository.find(code)`（済） |
-| 出力 | コードを表示（T9） | URL を表示。なければエラー表示（T5・T9） |
+| 入口 | `Cli.run` の `shorten <URL>`（T9a） | `Cli.run` の `resolve <コード>`（T9a） |
+| ユースケース | `ShortenUrl.execute(url)`（T2・T7） | `ResolveUrl.execute(code)`（T4・T5） |
+| domain | `Url` で URL を検査（T6） | （なし） |
+| 部品 | `UrlRepository.find_code(url)`（T7）、`CodeGenerator.generate(url)`（T8）、`UrlRepository.save(code, url)`（T1） | `UrlRepository.find(code)`（T1） |
+| 出力 | コードを表示（T9a） | URL を表示。なければエラー表示（T5・T9a） |
 
 ## 3. Walking Skeleton
 
-10章ではやっていない。内側の部品から作り始めたので、入口から出力までは T9 の CLI で初めてつながる。
+10章ではやっていない。内側の部品から作り始めたので、入口から出力までは T9a の `Cli` で初めてつながった。
 
 - 通す操作：shorten と resolve
-- 流れ：CLI → `ShortenUrl` / `ResolveUrl` → `InMemoryUrlRepository` → CLI が表示
-- 確かめるテスト：T9 で書く
+- 流れ：`Cli.run` → `ShortenUrl` / `ResolveUrl` → `InMemoryUrlRepository` → `Cli.run` が表示
+- 確かめるテスト：`tests/test_cli_ca.py`（T9a）。`make_cli()` が main の代わりに組み立てる
 
 ## 4. チケットごとのメモ
 
@@ -147,3 +147,62 @@
   - HMAC のオブジェクトを受ける変数の名前を `hashed_url` から `hmac_url` にした。`hmac.new` が返すのはハッシュの結果ではなく、`.digest()` で結果を取り出す HMAC のオブジェクトのため
   - コードの長さ7に `CODE_LENGTH` という名前を付け、`adapters.py` の定数にした
   - `import base64` と `import hmac` をアルファベット順に並べた
+
+### T9（T9a・T9b・T9c に分けた）
+
+最初は「CLI で `shorten` / `resolve` が動き、組み立てを main の1か所に置く」を1枚のチケットにしていた。
+`Cli` はテストで確かめる部品で、main はテストを書かずシェルで確かめる組み立て役なので、確かめ方も触るファイルも違う。
+そこで、`Cli` を T9a、main を T9b に分けた。
+点検の途中で、`-` で始まるコードを `resolve` できないことがわかったので、T9c として足した。
+
+### T9a：`Cli` の `run` で `shorten` / `resolve` が動く
+
+- 使う側：本番では、T9b で作る main が `Cli.run(sys.argv[1:])` を呼ぶ。main はまだないので、T9a ではテストが main の代わりに `Cli` を組み立てて `run` を呼ぶ
+- `Cli` が使う部品（どれも作り終えてテスト済み）：
+  - `ShortenUrl.execute(url)`：コードを返す。不正な URL なら `InvalidUrlError` を投げる
+  - `ResolveUrl.execute(code)`：URL を返す。保存先にないコードなら `CodeNotFoundError` を投げる
+- 気をつけること：`InMemoryUrlRepository` は、プログラムを終えると中身が消える。シェルで `shorten` と `resolve` を別々に打つと、それぞれ別のプログラムとして動く。そのため、`shorten` で書き留めた URL は、次に打った `resolve` からは見えない
+- 触るファイル：
+  - `tests/test_cli_ca.py`（新しく作る）：Claude が Red のテストを足す
+  - `src/shortener/cli.py`（新しく作る）：Green で `Cli` を書く
+- Test List：
+  - [x] `run(["shorten", "https://example.com/very/long/path"])` で、コードが標準出力に出て、0 が返る
+  - [x] `run(["shorten", "ftp://example.com"])` で、`ftp://example.com` を含むメッセージが標準エラー出力に出て、1 が返る。標準出力には何も出ない
+  - [x] `run(["shorten", ...])` で出たコードを `run(["resolve", コード])` に渡すと、元の URL が標準出力に出て、0 が返る
+  - [x] `run(["resolve", "nothing"])` で、`nothing` を含むメッセージが標準エラー出力に出て、1 が返る。標準出力には何も出ない
+- 決めたこと：
+  - 保存先は `InMemoryUrlRepository` のまま進める。テストでは、1つの `InMemoryUrlRepository` を `shorten` と `resolve` の両方に渡して確かめる。シェルで `shorten` から `resolve` まで通るのは、T10 で JSON ファイル版に替えてから
+  - テストは `Cli` を Python から直接呼び、出力を pytest の `capsys` で受け取る。`subprocess` で起動すると、`shorten` と `resolve` が別のプログラムになり、保存先の中身が消えるため
+  - `Cli` は `__init__` のキーワード引数 `shorten_url` と `resolve_url` で、`ShortenUrl` と `ResolveUrl` を受け取る。保存先とコード生成器は受け取らない。`Cli` が `ShortenUrl` を作ると、組み立てる場所が main と `Cli` の2か所に分かれるため。テストでは、テストの `make_cli()` が main の代わりにユースケースを作って渡す
+  - `Cli` は `src/shortener/cli.py` に新しく作る。層は adapters。`adapters.py` の部品はユースケースから呼ばれる側で、`Cli` はユースケースを呼ぶ側なので、ファイルを分ける
+  - `Cli` は `run(引数のリスト)` で呼び、終了コード（`int`）を返す。`run` の中では `sys.argv` を読まず、`sys.exit` も呼ばない。main が `sys.exit(cli.run(sys.argv[1:]))` と書く
+  - コマンドライン引数は `argparse` のサブコマンド（`add_subparsers`）で読む。引数の間違いには `argparse` が自分で `sys.exit(2)` を呼ぶ。「`run` は `sys.exit` を呼ばない」の例外になるが、引数の間違いのテストは書かないので、このままにする
+  - うまくいったら、結果を標準出力に出して 0 を返す。`InvalidUrlError` と `CodeNotFoundError` は、メッセージを標準エラー出力に出して 1 を返す。シェルで結果を変数に受けたとき、エラーメッセージが混ざらないようにするため
+- まだ決めていないこと：なし
+- Refactor で直したこと：
+  - `argv[0]` と `argv[1]` を直接読むのをやめ、`argparse` で読むようにした。知らないコマンドを渡すと `run` が `None` を返し、URL を付け忘れると `IndexError` が出ていたため。`argparse` は、どちらも使い方のメッセージを出して終了コード 2 で止める
+  - パーサーを作る処理は `_build_parser` に分け、`__init__` で1回だけ作って `self._parser` に入れた。パーサーも `Cli` の責任に入る（コマンドの形が変わるときに、パーサーと `run` をいっしょに直す）。メソッドを分けたのは、`run` を「引数を読む → ユースケースを呼ぶ → 表示する」だけにして読みやすくするため
+  - `parse_args` には `run` の引数 `argv` を渡す。一度 `sys.argv[1:]` を渡してしまい、pytest を起動したときの引数（`10_url_shortener_clean_architecture` など）がコマンドとして読まれて、4件とも `SystemExit: 2` で落ちた
+  - `_build_parser` の戻り値の型注釈を `str` から `argparse.ArgumentParser` にした
+  - `try` の中を `execute` の行だけにし、`print` と `return 0` を `try` / `except` のあとに出した。どの行が例外を投げるのかが読んでわかる
+  - エラーメッセージに「不正な URL です: 」「コードが見つかりません: 」を付けた。URL やコードだけでは、利用者に何がいけなかったのかわからないため
+  - `run` の引数の型注釈を `list` から `list[str]` にした
+
+### T9b：main の1か所で組み立て、シェルから起動できる
+
+- 使う側：利用者がシェルで `python -m shortener.main shorten <URL>` と打つ
+- main が作る部品：`HashCodeGenerator(salt=...)`、`InMemoryUrlRepository()`、`ShortenUrl`、`ResolveUrl`、`Cli`
+- 触るファイル：
+  - `src/shortener/main.py`（新しく作る）：組み立てを書く
+  - `README.md`：「実行方法」に起動のしかたを書く
+- 確かめ方：main はテストを書かず、シェルで `shorten` と `resolve` を打って確かめる（`resolve` は T10 まで `CodeNotFoundError` のメッセージになる）
+- 決めたこと（T9 の打ち合わせで決めた）：
+  - ソルトは環境変数 `SHORTENER_SALT` から main が読む。`main.py` に定数で書くと、ソースを読んだ人にソルトがわかってしまうため。設定されていなければ、main がメッセージを標準エラー出力に出して終了コード 1 で止まる
+  - 起動はリポジトリの一番上で `SHORTENER_SALT=... PYTHONPATH=10_url_shortener_clean_architecture/src uv run python -m shortener.main shorten <URL>`。`main.py` の末尾に `if __name__ == "__main__":` を書く
+- まだ決めていないこと：なし
+
+### T9c：`-` で始まるコードを `resolve` できる
+
+- わかったこと：`HashCodeGenerator` が作るコードは、およそ64個に1個が `-` で始まる（`notes/special-characters-in-url-and-shell.md`）。`Cli.run(["resolve", "-ZvehWG"])` を呼ぶと、`argparse` が `-ZvehWG` をオプションとして読み、`the following arguments are required: code` を出して `SystemExit: 2` になる。`Cli.run(["resolve", "--", "-ZvehWG"])` なら引ける。ADR 0007 で「手当ては T9 で決める」としていたが、T9a では決めていなかった
+- まだ決めていないこと：
+  - 手当てをどこでするか（`Cli` で受け付けるか、利用者に `--` を打ってもらうか、コードが `-` で始まらないようにするか）
