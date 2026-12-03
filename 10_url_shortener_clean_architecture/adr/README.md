@@ -35,3 +35,4 @@
 | [0007](0007-code-from-hmac-with-fixed-salt.md) | コードは固定ソルトを鍵にした URL の HMAC から作り、URL 用 base64 の先頭7文字にする | accepted |
 | [0008](0008-cli-receives-usecases-and-returns-exit-code.md) | `Cli` は `__init__` でユースケースを受け取り、`run(argv)` で終了コードを返す | accepted |
 | [0009](0009-cli-output-streams-exit-codes-and-argparse.md) | 結果は標準出力・エラーは標準エラー出力に出して終了コード 1 を返し、引数は `argparse` のサブコマンドで読む | accepted |
+| [0010](0010-main-reads-salt-from-env-and-stops-without-it.md) | main はソルトを環境変数 `SHORTENER_SALT` から読み、設定されていないか空なら止まる | accepted |
