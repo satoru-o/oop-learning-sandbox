@@ -58,6 +58,21 @@
 > 09の `domain.py` などとぶつからないよう、モジュールは `shortener` パッケージの下に置き、テストファイル名には `_ca` を付けます。
 
 ## 🚀 実行方法
+
+テストは、リポジトリの一番上で打ちます。
+
 ```bash
 uv run pytest 10_url_shortener_clean_architecture
 ```
+
+CLI も、リポジトリの一番上で起動します。ソルトは環境変数 `SHORTENER_SALT` で渡します。
+
+```bash
+SHORTENER_SALT=dev-salt PYTHONPATH=10_url_shortener_clean_architecture/src uv run python -m shortener.main shorten https://example.com/very/long/path
+SHORTENER_SALT=dev-salt PYTHONPATH=10_url_shortener_clean_architecture/src uv run python -m shortener.main resolve <コード>
+```
+
+- うまくいったら、結果を標準出力に出して、終了コード 0 で終わります
+- 不正な URL や保存先にないコードなら、メッセージを標準エラー出力に出して、終了コード 1 で終わります
+- `SHORTENER_SALT` が設定されていないか空なら、メッセージを標準エラー出力に出して、終了コード 1 で終わります
+- 保存先はまだ `InMemoryUrlRepository` なので、`shorten` で書き留めた URL は、次に打った `resolve` からは見えません（T10 で JSON ファイル版に替えるまで）

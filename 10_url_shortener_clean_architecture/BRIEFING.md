@@ -199,7 +199,26 @@
 - 決めたこと（T9 の打ち合わせで決めた）：
   - ソルトは環境変数 `SHORTENER_SALT` から main が読む。`main.py` に定数で書くと、ソースを読んだ人にソルトがわかってしまうため。設定されていなければ、main がメッセージを標準エラー出力に出して終了コード 1 で止まる
   - 起動はリポジトリの一番上で `SHORTENER_SALT=... PYTHONPATH=10_url_shortener_clean_architecture/src uv run python -m shortener.main shorten <URL>`。`main.py` の末尾に `if __name__ == "__main__":` を書く
+- 決めたこと（作りながら決めた）：
+  - 組み立ては `create_cli()` に書く。テストの `make_cli()` と同じく、保存先を1つ作って `ShortenUrl` と `ResolveUrl` の両方に渡す
+  - ソルトが空の文字列（`SHORTENER_SALT=`）のときも、設定されていないときと同じく止める（`if not SHORTENER_SALT:`）。空の鍵では、ソースを読まなくても誰でも同じコードを作れてしまい、ソルトを環境変数に出した意味がなくなるため
+  - ソルトがないとき、`create_cli()` は `ValueError` を投げ、`if __name__ == "__main__":` の中で受け止めて、メッセージを標準エラー出力に出し `sys.exit(1)` で止める。`Cli.run` が `InvalidUrlError` を受け止めるのと同じ形にした
+  - `sys.exit(cli.run(sys.argv[1:]))` で、`run` が返した終了コードをシェルに渡す
+- 確かめた結果（Claude のシェルで `python3 -m shortener.main` を打った）：
+  - `shorten https://example.com/very/long/path` → `re71xwq`、終了コード 0。同じ URL をもう一度打っても `re71xwq`。ソルトを `other` に変えると `R8LOZ2_`
+  - `shorten ftp://example.com` → `不正な URL です: ftp://example.com`、終了コード 1。標準出力は空
+  - `resolve abc1234` → `コードが見つかりません: abc1234`、終了コード 1
+  - `SHORTENER_SALT` なし・空 → `環境変数 SHORTENER_SALT が存在しません`、終了コード 1
 - まだ決めていないこと：なし
+- 作りながら直したこと：
+  - 環境変数の名前を `"API_KEY"` と書いていたので、`os.getenv` が `None` を返し、`HashCodeGenerator` の中の `None.encode()` で `AttributeError` になった。`"SHORTENER_SALT"` に直した
+  - `cli.run(sys.argv)` と書いていたのを `sys.argv[1:]` にした。先頭のファイルのパスを `argparse` がコマンドとして読んでしまうため
+  - `run` の戻り値を捨てていたので、不正な URL でも終了コードが 0 になった。`sys.exit(...)` に渡すようにした
+  - エラーメッセージを `f"環境変数 {SHORTENER_SALT} が存在しません"` と書いていたので、変数の値の `None` が入った。波かっこを外して名前を文字で書いた
+  - `try` / `except` を足したときに `run` を呼ぶ行が消え、1〜3 が何も出さずに終了コード 0 で終わった。`try` / `except` の後ろに戻した
+- Refactor で直したこと：
+  - `HashCodeGenerator(SHORTENER_SALT)` を `HashCodeGenerator(salt=SHORTENER_SALT)` にした。ADR 0007 でキーワード引数 `salt` で受け取ると決めたため
+  - import を ruff の並び順（モジュール名と名前のアルファベット順）にそろえた
 
 ### T9c：`-` で始まるコードを `resolve` できる
 
