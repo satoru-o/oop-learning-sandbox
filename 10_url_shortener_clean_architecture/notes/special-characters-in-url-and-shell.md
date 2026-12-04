@@ -2,10 +2,12 @@
 title: URL とシェルで特別な意味を持つ記号
 date: 2026-12-01
 topic: web
-summary: "# ? & % は URL の区切りやエンコードに使われ、& $ ? # ! はシェルで展開や制御に使われる。短縮 URL のコードに使える記号は - と _ だけ。ただし - で始まるコードは CLI でオプションと間違えられる"
+summary: "# ? & % は URL の区切りやエンコードに使われ、& $ ? # ! はシェルで展開や制御に使われる。URL とシェルの両方でそのまま書ける記号は - と _ だけ。ただし - で始まるコードは CLI でオプションと間違えられ、-h で始まるとヘルプを出して終了コード 0 になる。T9c でコードを英数字62文字だけにした"
 related:
   - adr/0007-code-from-hmac-with-fixed-salt.md
+  - adr/0011-code-as-base62-of-hmac.md
   - src/shortener/adapters.py
+  - notes/base62-code-from-hmac.md
 ---
 
 # URL とシェルで特別な意味を持つ記号
@@ -45,6 +47,7 @@ CLI で `resolve aB#x&9` と打つと、bash は引数を渡す前に次のよ�
 
 英大文字・英小文字・数字に加えて、`-`（ハイフン）と `_`（アンダースコア）は、URL のパスにもシェルの引数にもそのまま書ける。
 この64種類は、`base64.urlsafe_b64encode` が使う文字とまったく同じである。
+T8 では、この64種類でコードを作った（0007）。
 
 ## 4. `-` で始まるコードの注意
 
@@ -65,3 +68,35 @@ $ resolve -- -aB3xY9
 ```
 
 64種類の文字からランダムに近い形で先頭の1文字が決まるので、およそ64個に1個のコードが `-` で始まる。
+
+T9c で試すと、`-h` で始まるコードはもっと困ることがわかった。
+
+```
+$ ... shortener.main resolve -hAbcde
+usage: shortener resolve [-h] code
+...
+  -h, --help  show this help message and exit
+（終了コード 0）
+```
+
+`argparse` は `-hAbcde` を `-h` として読み、ヘルプを出して終了コード 0 で終わる。
+エラーにならないので、スクリプトから呼ぶと、URL の代わりにヘルプの文章を受け取ってしまう。
+
+## 5. `argparse` の設定で受け付けられるか
+
+`resolve` のサブパーサーの設定を変えて、`parse_args` がどう読むかを試した。
+
+| `resolve` に渡したもの | T9a の `_build_parser` | `nargs=argparse.REMAINDER` | サブパーサーに `prefix_chars="+"` |
+| --- | --- | --- | --- |
+| `-4aV1sS` | 終了コード 2 | 終了コード 2 | `-4aV1sS` |
+| `-hAbcde` | ヘルプを出して 0 | ヘルプを出して 0 | `-hAbcde` |
+| `-- -4aV1sS` | `-4aV1sS` | `['--', '-4aV1sS']` | `-4aV1sS` |
+| （何もなし） | 終了コード 2 | `[]`（通ってしまう） | 終了コード 2 |
+| `a b` | 終了コード 2 | `['a', 'b']`（通ってしまう） | 終了コード 2 |
+
+`prefix_chars="+"` を渡すと、`resolve` のあとでは `+` で始まる引数だけがオプションになり、`-` で始まる引数は値として読まれる。
+そのかわり、`resolve` のヘルプは `resolve +h` になる。
+
+T9c では `argparse` の設定を変えず、コードに記号を使わないことにした。
+`HashCodeGenerator` は、HMAC の結果を62進数で書き表し、英大文字・英小文字・数字の62文字だけでコードを作る（0011、notes/base62-code-from-hmac.md）。
+`-` で始まるコードは作られなくなった。

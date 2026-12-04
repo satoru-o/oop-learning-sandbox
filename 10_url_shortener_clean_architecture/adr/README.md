@@ -32,7 +32,8 @@
 | [0004](0004-code-not-found-as-exception.md) | 保存先にないコードは `CodeNotFoundError` にし、`None` を例外に変えるのは `ResolveUrl` | accepted |
 | [0005](0005-shorten-url-validates-with-url.md) | `ShortenUrl` は URL を `str` で受け取り、中で `Url` を作って検査する | accepted |
 | [0006](0006-same-url-by-exact-match-and-find-code.md) | 「同じ URL」は文字列の完全一致とし、保存先に URL からコードを引く `find_code` を足す | accepted |
-| [0007](0007-code-from-hmac-with-fixed-salt.md) | コードは固定ソルトを鍵にした URL の HMAC から作り、URL 用 base64 の先頭7文字にする | accepted |
+| [0007](0007-code-from-hmac-with-fixed-salt.md) | コードは固定ソルトを鍵にした URL の HMAC から作り、URL 用 base64 の先頭7文字にする | superseded（0011） |
 | [0008](0008-cli-receives-usecases-and-returns-exit-code.md) | `Cli` は `__init__` でユースケースを受け取り、`run(argv)` で終了コードを返す | accepted |
 | [0009](0009-cli-output-streams-exit-codes-and-argparse.md) | 結果は標準出力・エラーは標準エラー出力に出して終了コード 1 を返し、引数は `argparse` のサブコマンドで読む | accepted |
 | [0010](0010-main-reads-salt-from-env-and-stops-without-it.md) | main はソルトを環境変数 `SHORTENER_SALT` から読み、設定されていないか空なら止まる | accepted |
+| [0011](0011-code-as-base62-of-hmac.md) | コードは固定ソルトを鍵にした URL の HMAC を62進数で書き表し、英数字7文字にする | accepted |

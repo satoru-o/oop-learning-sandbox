@@ -7,9 +7,13 @@ related:
   - src/shortener/adapters.py
   - tests/test_adapters_ca.py
   - adr/0007-code-from-hmac-with-fixed-salt.md
+  - adr/0011-code-as-base62-of-hmac.md
+  - notes/base62-code-from-hmac.md
 ---
 
 # HMAC と base64 で URL から短いコードを作る
+
+> T9c（0011）で、`HashCodeGenerator` は base64 をやめ、HMAC の結果を62進数で書き表すようになった。ハッシュと HMAC の話（1〜3節、4節の①②、5節の `str.encode()` と `bytes.decode()`）は今もそのまま使える。62進数の作り方は notes/base62-code-from-hmac.md にある。
 
 ## 1. ハッシュとは
 

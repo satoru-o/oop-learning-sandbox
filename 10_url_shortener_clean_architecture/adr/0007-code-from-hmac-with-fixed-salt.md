@@ -1,7 +1,7 @@
 ---
 id: "0007"
 title: コードは固定ソルトを鍵にした URL の HMAC から作り、URL 用 base64 の先頭7文字にする
-status: accepted
+status: superseded
 date: 2026-12-01
 layer: adapters
 decision: HashCodeGenerator は、アプリ全体で1つの固定ソルトを鍵にして URL の HMAC（SHA-256）を取り、urlsafe base64 の先頭7文字をコードにする。CodeGenerator の約束は generate(url) に変える。コードの衝突は今は手当てしない
@@ -16,10 +16,12 @@ related:
   - "0003"
   - "0006"
 supersedes:
-superseded_by:
+superseded_by: "0011"
 ---
 
 # 0007 コードは固定ソルトを鍵にした URL の HMAC から作り、URL 用 base64 の先頭7文字にする
+
+> 2026-12-04、T9c で 0011 に置き換えた。base64 をやめ、HMAC の結果を62進数で書き表して英数字7文字にした。ハッシュの取り方とソルトは 0011 に引き継いだ。
 
 ## 背景
 
