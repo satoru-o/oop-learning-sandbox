@@ -220,8 +220,35 @@
   - `HashCodeGenerator(SHORTENER_SALT)` を `HashCodeGenerator(salt=SHORTENER_SALT)` にした。ADR 0007 でキーワード引数 `salt` で受け取ると決めたため
   - import を ruff の並び順（モジュール名と名前のアルファベット順）にそろえた
 
-### T9c：`-` で始まるコードを `resolve` できる
+### T9c：コードを英数字62文字で作り、`resolve` の引数がオプションと間違えられないようにする
 
 - わかったこと：`HashCodeGenerator` が作るコードは、およそ64個に1個が `-` で始まる（`notes/special-characters-in-url-and-shell.md`）。`Cli.run(["resolve", "-ZvehWG"])` を呼ぶと、`argparse` が `-ZvehWG` をオプションとして読み、`the following arguments are required: code` を出して `SystemExit: 2` になる。`Cli.run(["resolve", "--", "-ZvehWG"])` なら引ける。ADR 0007 で「手当ては T9 で決める」としていたが、T9a では決めていなかった
-- まだ決めていないこと：
-  - 手当てをどこでするか（`Cli` で受け付けるか、利用者に `--` を打ってもらうか、コードが `-` で始まらないようにするか）
+- わかったこと（打ち合わせで試した）：`-h` で始まるコード（`-hAbcde` など）を `resolve` すると、`argparse` がエラーにせずヘルプを出し、終了コード 0 で終わる。スクリプトから呼ぶと、URL の代わりにヘルプの文章を受け取ってしまう
+- 使う側：`ShortenUrl.execute` が `HashCodeGenerator.generate(url)` を呼び、返ってきたコードを `Cli` が表示する。利用者はそのコードを `resolve` に渡す
+- 考えた案：
+  - A1. `_build_parser` で、`resolve` のサブパーサーに `prefix_chars="+"` を渡す。`-` で始まる引数を値として読むが、`resolve` のヘルプが `+h` になる
+  - A2. `Cli.run` が `resolve` の後ろに `--` を差し込んでから `parse_args` に渡す。`argparse` の読み方を `run` が裏で書き換えることになる
+  - A3. `code` を `nargs=argparse.REMAINDER` にする。試したら `-` で始まる引数を受け取れず、引数なしや2つでも通ってしまったので使えない
+  - B. 利用者に `resolve -- -4aV1sS` と `--` を打ってもらう。Unix の作法だが、利用者が毎回気をつけることになる（`yt-dlp` は `-` で始まる動画 ID にこの方法をとっている）
+  - C. `HashCodeGenerator` が、先頭が `-` のコードを作らないようにする
+  - D. base64 にした文字列から `-` を取り除き、63種類の文字にする
+  - E. HMAC の結果を62進数で書き表し、英数字62文字だけでコードを作る
+- 触るファイル：
+  - `tests/test_adapters_ca.py`：Claude が、使う文字のテストを英数字だけに直し、7文字のテストを100個の URL で確かめる形にする（Red）
+  - `src/shortener/adapters.py`：Green で `HashCodeGenerator.generate` を直す
+  - `adr/0007-code-from-hmac-with-fixed-salt.md`：「urlsafe base64 の先頭7文字」「64種類」の記述を直す（レトロで）
+  - `Cli` と usecases は変わらない
+- Test List：
+  - [x] `generate` が返すコードは、英大文字・英小文字・数字だけでできている（100個の URL で確かめる。前からある「英数字とハイフンとアンダースコアだけ」のテストを直す）
+  - [x] `generate` が返すコードは7文字（100個の URL で確かめる。前は1つの URL だけで確かめていた）
+- 決めたこと：
+  - E にする。HMAC の結果32バイトを1つの整数とみなし、62で割った余りを7回取って、`A-Z a-z 0-9` の62文字に当てはめる。base64 は使わない
+  - 最初から使う文字を決めて、その文字だけで書き表す。記号が1つもないので、URL でも、シェルでも、`argparse` でも引っかからない。`Cli` は変わらない
+  - 7文字で約3.5兆通り（64種類のときは約4.4兆）
+  - クラス名は `HashCodeGenerator` のまま。`generate` は「HMAC を取る」と「32バイトを文字にする」の2段で、変わるのは2段目だけ。base64 もハッシュではなく、バイトを文字で書き表す方法の1つ
+  - シェルは `-4aV1sS` をそのまま `Cli` に渡している。読み間違えるのは `Cli` の中の `argparse`。`!#$%&?` のように、シェルが値を変えてしまう記号とは原因の場所が違う
+- まだ決めていないこと：なし
+- 作りながら直したこと：
+  - 最初は D にして、Green で `[:CODE_LENGTH]` で7文字を切り出してから `replace("-", "")` で `-` を消した。切り出した7文字に `-` が入っていると6文字以下になったが、7文字のテストが1つの URL（コードに `-` が入らないもの）でしか確かめていなかったので通ってしまった。シェルで `https://example.com/17` を短縮したら `4aV1sS`（6文字）が出て気づいた。7文字のテストを100個の URL で確かめる形にした
+  - `-` を消してから7文字を切り出せば7文字になり、ぶつかりやすさも63種類で均等に作ったときと変わらない（2文字に縮めて 63² × 200 個作ったら、3969 通りがどれもおよそ200回ずつ出た）。ただ、「base64 で出してから `-` を消す」のは後始末に見えるので、最初から62文字で書き表す E にした
+- Refactor で直したこと：なし

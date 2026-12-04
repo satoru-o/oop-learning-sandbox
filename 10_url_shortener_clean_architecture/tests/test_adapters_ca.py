@@ -11,15 +11,16 @@ def test_書き留めたコードでURLを取り出せる():
 
 def test_ハッシュの生成器は7文字のコードを返す():
     generator = HashCodeGenerator(salt="test-salt")
-    code = generator.generate("https://example.com/very/long/path")
-    assert len(code) == 7
+    for i in range(100):
+        code = generator.generate(f"https://example.com/{i}")
+        assert len(code) == 7, code
 
 
-def test_ハッシュの生成器は英数字とハイフンとアンダースコアだけのコードを返す():
+def test_ハッシュの生成器は英数字だけのコードを返す():
     generator = HashCodeGenerator(salt="test-salt")
     for i in range(100):
         code = generator.generate(f"https://example.com/{i}")
-        assert re.fullmatch(r"[A-Za-z0-9_-]+", code), code
+        assert re.fullmatch(r"[A-Za-z0-9]+", code), code
 
 
 def test_ハッシュの生成器は同じURLに同じコードを返す():

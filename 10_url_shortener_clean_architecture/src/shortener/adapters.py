@@ -1,7 +1,8 @@
-import base64
 import hmac
+import string
 
 CODE_LENGTH = 7
+CODE_CHARS = string.ascii_uppercase + string.ascii_lowercase + string.digits
 
 
 class InMemoryUrlRepository:
@@ -28,6 +29,10 @@ class HashCodeGenerator:
     def generate(self, url: str) -> str:
         encoded_url = url.encode()
         hmac_url = hmac.new(self._encoded_salt, encoded_url, "sha256")
-        hash_code = base64.urlsafe_b64encode(
-            hmac_url.digest()).decode()[:CODE_LENGTH]
+        number = int.from_bytes(hmac_url.digest(), "big")
+        # 62で割った余りを下の桁から CODE_LENGTH 回取り、62進数の1桁ずつを文字にする
+        hash_code = ""
+        for _ in range(CODE_LENGTH):
+            number, digit = divmod(number, len(CODE_CHARS))
+            hash_code += CODE_CHARS[digit]
         return hash_code
