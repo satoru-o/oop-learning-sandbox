@@ -1,17 +1,21 @@
 import os
 import sys
 
-from shortener.adapters import HashCodeGenerator, InMemoryUrlRepository
+from shortener.adapters import HashCodeGenerator, JsonFileUrlRepository
 from shortener.cli import Cli
 from shortener.usecases import ResolveUrl, ShortenUrl
 
 SHORTENER_SALT = os.getenv("SHORTENER_SALT")
+SHORTENER_DATA_FILE = os.getenv("SHORTENER_DATA_FILE")
 
 
 def create_cli() -> Cli:
     if not SHORTENER_SALT:
         raise ValueError("環境変数 SHORTENER_SALT が存在しません")
-    repository = InMemoryUrlRepository()
+    if not SHORTENER_DATA_FILE:
+        raise ValueError("環境変数 SHORTENER_DATA_FILE が存在しません")
+
+    repository = JsonFileUrlRepository(path=SHORTENER_DATA_FILE)
     return Cli(
         shorten_url=ShortenUrl(generator=HashCodeGenerator(
             salt=SHORTENER_SALT), repository=repository),

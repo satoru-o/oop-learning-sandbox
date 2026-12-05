@@ -41,8 +41,8 @@
 
 - [x] 要求1〜4がテストで守られている
 - [x] `domain` / `usecases` が `adapters` を import していない
-- [ ] 保存先をメモリ → JSONファイルに替えても、`usecases` のコードは変わらない
-- [ ] CLI で `shorten <url>` / `resolve <code>` が動く
+- [x] 保存先をメモリ → JSONファイルに替えても、`usecases` のコードは変わらない
+- [x] CLI で `shorten <url>` / `resolve <code>` が動く
 
 ## 📁 構成（叩き台。進めながら変えてOK）
 
@@ -65,14 +65,15 @@
 uv run pytest 10_url_shortener_clean_architecture
 ```
 
-CLI も、リポジトリの一番上で起動します。ソルトは環境変数 `SHORTENER_SALT` で渡します。
+CLI も、リポジトリの一番上で起動します。ソルトは環境変数 `SHORTENER_SALT` で、保存先の JSON ファイルのパスは環境変数 `SHORTENER_DATA_FILE` で渡します。
 
 ```bash
-SHORTENER_SALT=dev-salt PYTHONPATH=10_url_shortener_clean_architecture/src uv run python -m shortener.main shorten https://example.com/very/long/path
-SHORTENER_SALT=dev-salt PYTHONPATH=10_url_shortener_clean_architecture/src uv run python -m shortener.main resolve <コード>
+SHORTENER_SALT=dev-salt SHORTENER_DATA_FILE=$HOME/.local/share/shortener/urls.json PYTHONPATH=10_url_shortener_clean_architecture/src uv run python -m shortener.main shorten https://example.com/very/long/path
+SHORTENER_SALT=dev-salt SHORTENER_DATA_FILE=$HOME/.local/share/shortener/urls.json PYTHONPATH=10_url_shortener_clean_architecture/src uv run python -m shortener.main resolve <コード>
 ```
 
 - うまくいったら、結果を標準出力に出して、終了コード 0 で終わります
 - 不正な URL や保存先にないコードなら、メッセージを標準エラー出力に出して、終了コード 1 で終わります
-- `SHORTENER_SALT` が設定されていないか空なら、メッセージを標準エラー出力に出して、終了コード 1 で終わります
-- 保存先はまだ `InMemoryUrlRepository` なので、`shorten` で書き留めた URL は、次に打った `resolve` からは見えません（T10 で JSON ファイル版に替えるまで）
+- `SHORTENER_SALT` か `SHORTENER_DATA_FILE` が設定されていないか空なら、メッセージを標準エラー出力に出して、終了コード 1 で終わります
+- `SHORTENER_DATA_FILE` のファイルがなければ作ります。ディレクトリは作らないので、先に `mkdir -p ~/.local/share/shortener` で作っておきます（T17）
+- ファイルは `src` の中に置かないでください。git で管理しているので、データがコミットに混ざります

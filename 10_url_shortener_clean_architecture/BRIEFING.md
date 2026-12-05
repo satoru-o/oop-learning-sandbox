@@ -252,3 +252,64 @@
   - 最初は D にして、Green で `[:CODE_LENGTH]` で7文字を切り出してから `replace("-", "")` で `-` を消した。切り出した7文字に `-` が入っていると6文字以下になったが、7文字のテストが1つの URL（コードに `-` が入らないもの）でしか確かめていなかったので通ってしまった。シェルで `https://example.com/17` を短縮したら `4aV1sS`（6文字）が出て気づいた。7文字のテストを100個の URL で確かめる形にした
   - `-` を消してから7文字を切り出せば7文字になり、ぶつかりやすさも63種類で均等に作ったときと変わらない（2文字に縮めて 63² × 200 個作ったら、3969 通りがどれもおよそ200回ずつ出た）。ただ、「base64 で出してから `-` を消す」のは後始末に見えるので、最初から62文字で書き表す E にした
 - Refactor で直したこと：なし
+
+### T10：保存先を JSON ファイル版に替えても、usecases は変わらない
+
+- 使う側：
+  - `ShortenUrl.execute` が `UrlRepository.find_code(url)` と `UrlRepository.save(code, url)` を呼ぶ
+  - `ResolveUrl.execute` が `UrlRepository.find(code)` を呼ぶ
+  - 本番では、main の `create_cli()` が `InMemoryUrlRepository()` の代わりに `JsonFileUrlRepository(path=...)` を作り、`ShortenUrl` と `ResolveUrl` の両方に渡す
+- 作るもの：`JsonFileUrlRepository`（adapters の `adapters.py`）。`InMemoryUrlRepository` と同じ3つのメソッド `save` / `find` / `find_code` を持つ。`UrlRepository`（Protocol）は変えない
+- 入力が流れ着く先：利用者が `shorten` に渡した URL の文字列は、`Url` の検査を通ったあと、JSON ファイルに書かれる。次に別のプログラムとして起動した `resolve` が、そのファイルから読み、標準出力に出す
+- 触るファイル：
+  - `tests/test_adapters_ca.py`：Claude が `JsonFileUrlRepository` の Red のテストを足す。ファイルは pytest の `tmp_path`（テストごとに作られる空の一時ディレクトリ）の中に作る
+  - `tests/test_usecases_ca.py`：Claude が、`ShortenUrl` と `ResolveUrl` に `JsonFileUrlRepository` を渡すテストを足す
+  - `src/shortener/adapters.py`：Green で `JsonFileUrlRepository` を足す
+  - `src/shortener/main.py`：`create_cli()` で保存先を `JsonFileUrlRepository` に替える。テストは書かず、シェルで `shorten` から `resolve` まで通ることを確かめる
+  - `README.md`：「実行方法」に `SHORTENER_DATA_FILE` を足し、`resolve` から見えないという注意書きを消す
+  - `src/shortener/usecases.py`：変わらない。変わったら、このチケットの確かめたいことが崩れている
+- Test List：
+  - [x] `save("abc123", URL)` したあと、同じインスタンスの `find("abc123")` が URL を返す
+  - [x] `save` したインスタンスとは別に、同じパスで `JsonFileUrlRepository` をもう1つ作る。そちらの `find("abc123")` が URL を返す（プログラムを起動し直した状態を、2つのインスタンスで作る）
+  - [x] ファイルがまだないパスで `JsonFileUrlRepository` を作ると、そのパスにファイルができる
+  - [x] 作ったばかりの `JsonFileUrlRepository` の `find("nothing")` は `None` を返す
+  - [x] `save` しておいた URL を `find_code` に渡すとコードが返り、`save` していない URL なら `None` が返る
+  - [x] `save` が書き込みの途中で失敗しても、ファイルは前の中身のまま読める。途中で失敗させるために、JSON にできない値（`object()`）を URL として渡す。`json.dump` は、書けるところまでファイルに書いてから `TypeError` を投げる（Claude のシェルで試したら、ファイルに `{"abc123": "https://example.com", "bad": ` が残った）
+  - [x] `ShortenUrl` と `ResolveUrl` に、同じパスの別々の `JsonFileUrlRepository` を渡す。`ShortenUrl.execute` で返ってきたコードを `ResolveUrl.execute` に渡すと、元の URL が返る
+- 決めたこと：
+  - ファイルのパスは、環境変数 `SHORTENER_DATA_FILE` から main が読む。ソースに書かない。Lambda などでも、パスは環境変数で渡すのがふつうのため。設定されていないか空なら、`SHORTENER_SALT` と同じく、main がメッセージを標準エラー出力に出して終了コード 1 で止まる
+  - ファイルは `src` の中に置かない。`src` は git で管理しているので、データがコミットに混ざる。Linux のアプリのデータは、XDG Base Directory の決まりで `$XDG_DATA_HOME/<アプリ名>/`（設定されていなければ `~/.local/share/<アプリ名>/`）に置くのがふつう
+  - `JsonFileUrlRepository` は `__init__` のキーワード引数 `path`（`str`）でパスを受け取る。環境変数から読んだ値は `str` なので、そのまま渡せる。扱いが面倒になったら `pathlib.Path` に変える
+  - ファイルがなければ、`__init__` で作る。`save` / `find` / `find_code` を呼ぶときには、ファイルがあることを事前条件にする
+  - 書き込みは原子的にする。`save` が途中で失敗しても、ファイルは前の中身のまま残り、半分だけ書かれた状態にならない
+  - 暗号化はしない。機密の情報を保存しないため。クラウドに置くなら、保存先のサービスが暗号化する
+- 別のチケットに積んだこと：
+  - 2つの `shorten` が同時に動くと、片方の書いた1件が消える（lost update）。トランザクションの設計になるので T14 に積んだ。原子的に書いても防げない。2つの書き込みはどちらも最後まで終わっているため
+  - ファイルの権限を `600`（持ち主だけが読み書きできる）にする。T15 に積んだ
+  - `resolve` のときに `generate(url)` を計算し直し、コードと合うかを確かめて、ファイルの書き換えを見つける。`ResolveUrl` がコード生成器を受け取ることになり usecases が変わるので、T16 に積んだ
+- 決めたこと（作りながら決めた）：
+  - JSON の中身は、`InMemoryUrlRepository._table` と同じ `{"コード": "URL"}` にする
+  - ファイルは、`save` / `find` / `find_code` が呼ばれるたびに読む。`__init__` で1回だけ読むと、ほかのプログラムがあとから書いた分が見えないため
+  - 原子的に書くために、`_write` は同じディレクトリの `<パス>.tmp` に書き終えてから、`os.replace` で本物の名前に付け替える。`/tmp` など別のディスクに `.tmp` を作ると、付け替えではなくなる
+  - `open` には `encoding="utf-8"` を書く。`json.dump` の `ensure_ascii` は既定の `True` のままにし、日本語は `\uXXXX` で書かれる
+  - `__init__` でファイルを作るとき、中身を `{}` にする。空のファイルは `json.load` で `json.JSONDecodeError` になるため
+- 別のチケットに積んだこと（作りながら見つけた）：
+  - `SHORTENER_DATA_FILE` のディレクトリがないと、`__init__` の `_write` が `FileNotFoundError: ... urls.json.tmp` を出す。XDG の `~/.local/share/shortener/` は、最初はないのでここに当たる。T17 に積んだ
+  - ファイルが壊れていると（中身が `{"abc` など）、`resolve` が `json.decoder.JSONDecodeError: Unterminated string ...` を出す。T18 に積んだ
+  - どちらも終了コードは 1 になるが、利用者にトレースバックが見える。T10 で確かめたいのは「保存先を替えても usecases が変わらない」なので、T10 では手当てしない
+- 確かめた結果（Claude のシェルで `python -m shortener.main` を打った。`SHORTENER_SALT=dev-salt`）：
+  - `shorten https://example.com/very/long/path` → `E8YKd3Q`、終了コード 0。もう一度打っても `E8YKd3Q`
+  - 別に起動した `resolve E8YKd3Q` → `https://example.com/very/long/path`、終了コード 0。T9a から持ち越していた「`shorten` で書き留めた URL が `resolve` から見えない」が解決した
+  - `resolve abc1234` → `コードが見つかりません: abc1234`、終了コード 1
+  - `SHORTENER_DATA_FILE` なし・空 → `環境変数 SHORTENER_DATA_FILE が存在しません`、終了コード 1
+  - ファイルの中身は `{"E8YKd3Q": "https://example.com/very/long/path"}`。`.tmp` のファイルは残らない
+- まだ決めていないこと：
+  - ファイルから読んだ URL をそのまま信じてよいか。ファイルを手で書き換えれば、`Url` の検査を通っていない文字列（T13 の制御文字など）も `resolve` の出力に出せる。T16 で書き換えは見つけられるようになるが、`shorten` から正規に入った制御文字は T13 でふさぐ
+- 作りながら直したこと（ユーザーの Green を Claude が直した）：
+  - `__init__` でファイルを作っていなかったので、最初の `find_code` が `FileNotFoundError` になった。ファイルがなければ `{}` を書くようにした
+  - `save` が、いつも `{}` を返す `_create_tmp_table()` から始めていたので、`save` のたびに前の分が消えた。`_load()` で前の中身を読んでから1件足すようにした
+  - `save` が `"w"` で本物のファイルを直接開いていた。`"w"` は開いた瞬間に中身を空にするので、書き込みの途中で失敗すると半分だけのファイルが残った。`.tmp` に書いてから `os.replace` で付け替える `_write` にした
+  - `find` が `loaded[code]` で引いていたので、コードがないと `KeyError` になった。`.get(code)` にした
+  - `find_code` が `for saved_code, saved_url in loaded:` で回していた。`dict` をそのまま回すとキーだけが出てくるので、`"abc123"` を2つに分けようとして `ValueError` になった。`.items()` にした
+  - `find` と `find_code` に同じ3行（開いて `json.load`）があったので、`_load` にまとめた
+  - import に `os` を足し、`hmac` / `json` / `os` / `string` のアルファベット順にそろえた

@@ -1,5 +1,9 @@
 import pytest
-from shortener.adapters import HashCodeGenerator, InMemoryUrlRepository
+from shortener.adapters import (
+    HashCodeGenerator,
+    InMemoryUrlRepository,
+    JsonFileUrlRepository,
+)
 from shortener.domain import CodeNotFoundError, InvalidUrlError
 from shortener.usecases import ResolveUrl, ShortenUrl
 
@@ -104,3 +108,13 @@ def test_ハッシュの生成器で短縮したコードで元のURLを取り�
     code = shorten.execute("https://example.com/very/long/path")
     assert code == generator.generate("https://example.com/very/long/path")
     assert resolve.execute(code) == "https://example.com/very/long/path"
+
+
+def test_JSONファイルの保存先で短縮したコードで別のプログラムから元のURLを取り出せる(tmp_path):
+    # shorten と resolve を別々に起動した状態を、同じパスの別々の保存先で作る
+    path = str(tmp_path / "urls.json")
+    shorten_url = ShortenUrl(generator=FixedCodeGenerator("abc123"),
+                             repository=JsonFileUrlRepository(path=path))
+    resolve_url = ResolveUrl(repository=JsonFileUrlRepository(path=path))
+    code = shorten_url.execute("https://example.com/very/long/path")
+    assert resolve_url.execute(code) == "https://example.com/very/long/path"

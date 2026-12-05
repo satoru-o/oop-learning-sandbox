@@ -1,4 +1,6 @@
 import hmac
+import json
+import os
 import string
 
 CODE_LENGTH = 7
@@ -20,6 +22,38 @@ class InMemoryUrlRepository:
             if url == saved_url:
                 return saved_code
         return None
+
+
+class JsonFileUrlRepository:
+    def __init__(self, path: str):
+        self._path = path
+        if not os.path.exists(self._path):
+            self._write({})
+
+    def save(self, code: str, url: str) -> None:
+        data = self._load()
+        data[code] = url
+        self._write(data)
+
+    def find(self, code: str) -> str | None:
+        return self._load().get(code)
+
+    def find_code(self, url: str) -> str | None:
+        for saved_code, saved_url in self._load().items():
+            if url == saved_url:
+                return saved_code
+        return None
+
+    def _load(self) -> dict[str, str]:
+        with open(self._path, "r", encoding="utf-8") as f:
+            return json.load(f)
+
+    def _write(self, data: dict[str, str]) -> None:
+        # 別のファイルに書き終えてから名前を付け替え、半分だけ書かれたファイルを残さない
+        tmp_path = self._path + ".tmp"
+        with open(tmp_path, "w", encoding="utf-8") as f:
+            json.dump(data, f)
+        os.replace(tmp_path, self._path)
 
 
 class HashCodeGenerator:
