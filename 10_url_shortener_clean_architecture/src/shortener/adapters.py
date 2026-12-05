@@ -45,7 +45,7 @@ class JsonFileUrlRepository:
         return None
 
     def _load(self) -> dict[str, str]:
-        with open(self._path, "r", encoding="utf-8") as f:
+        with open(self._path, encoding="utf-8") as f:
             return json.load(f)
 
     def _write(self, data: dict[str, str]) -> None:

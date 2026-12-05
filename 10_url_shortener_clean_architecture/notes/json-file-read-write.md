@@ -195,7 +195,7 @@ class JsonFileUrlRepository:
         return None
 
     def _load(self) -> dict[str, str]:
-        with open(self._path, "r", encoding="utf-8") as f:
+        with open(self._path, encoding="utf-8") as f:
             return json.load(f)
 
     def _write(self, data: dict[str, str]) -> None:
@@ -208,6 +208,7 @@ class JsonFileUrlRepository:
 
 - `find` と `find_code` にあった同じ3行（開いて `json.load`）を、`_load` にまとめた。`save` も `_load` を使う
 - `__init__` と `save` は、どちらも `_write` で書く
+- `_load` の `open` にはモードを書かない。`open` の既定のモードは `"r"` なので、書くと ruff が UP015（Unnecessary mode argument）を出す
 
 ## 5. テストでファイルを作る場所：`tmp_path`
 
