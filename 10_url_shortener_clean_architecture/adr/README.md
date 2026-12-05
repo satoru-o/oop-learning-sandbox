@@ -37,3 +37,5 @@
 | [0009](0009-cli-output-streams-exit-codes-and-argparse.md) | 結果は標準出力・エラーは標準エラー出力に出して終了コード 1 を返し、引数は `argparse` のサブコマンドで読む | accepted |
 | [0010](0010-main-reads-salt-from-env-and-stops-without-it.md) | main はソルトを環境変数 `SHORTENER_SALT` から読み、設定されていないか空なら止まる | accepted |
 | [0011](0011-code-as-base62-of-hmac.md) | コードは固定ソルトを鍵にした URL の HMAC を62進数で書き表し、英数字7文字にする | accepted |
+| [0012](0012-json-file-repository-path-from-env-and-read-each-call.md) | `JsonFileUrlRepository` は `SHORTENER_DATA_FILE` のパスに `{"コード": "URL"}` を書き、呼ばれるたびにファイルを読む | accepted |
+| [0013](0013-atomic-write-with-tmp-file-and-os-replace.md) | JSON ファイルは同じディレクトリの `.tmp` に書き終えてから、`os.replace` で本物の名前に付け替える | accepted |
