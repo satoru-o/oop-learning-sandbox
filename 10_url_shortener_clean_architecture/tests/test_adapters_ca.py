@@ -1,4 +1,5 @@
 import re
+import stat
 
 import pytest
 from shortener.adapters import (
@@ -92,3 +93,45 @@ def test_JSONファイルの保存先は書き込みの途中で失敗しても�
         repository.save("bad", object())  # type: ignore[arg-type]
     assert JsonFileUrlRepository(path=path).find(
         "abc123") == "https://example.com/very/long/path"
+
+
+def test_JSONファイルの保存先はディレクトリがなければ作る(tmp_path):
+    path = tmp_path / "nodir" / "urls.json"
+    JsonFileUrlRepository(path=str(path))
+    assert path.exists()
+
+
+def test_JSONファイルの保存先は2段続けてないディレクトリも作る(tmp_path):
+    # 初めて使うマシンでは ~/.local/share/ もないことがある
+    path = tmp_path / "a" / "b" / "urls.json"
+    JsonFileUrlRepository(path=str(path))
+    assert path.exists()
+
+
+def test_JSONファイルの保存先は作ったディレクトリを持ち主だけの権限にする(tmp_path):
+    directory = tmp_path / "nodir"
+    JsonFileUrlRepository(path=str(directory / "urls.json"))
+    assert stat.S_IMODE(directory.stat().st_mode) == 0o700
+
+
+def test_JSONファイルの保存先はもうあるディレクトリの権限を変えない(tmp_path):
+    directory = tmp_path / "existing"
+    directory.mkdir()
+    directory.chmod(0o755)
+    path = directory / "urls.json"
+    JsonFileUrlRepository(path=str(path))
+    assert path.exists()
+    assert stat.S_IMODE(directory.stat().st_mode) == 0o755
+
+
+def test_JSONファイルの保存先は作ったディレクトリに書き留められる(tmp_path):
+    repository = JsonFileUrlRepository(path=str(tmp_path / "nodir" / "urls.json"))
+    repository.save("abc123", "https://example.com/very/long/path")
+    assert repository.find("abc123") == "https://example.com/very/long/path"
+
+
+def test_JSONファイルの保存先はディレクトリを含まないパスならその場に作る(tmp_path, monkeypatch):
+    # "urls.json" だけを渡すと、今いるディレクトリに作る
+    monkeypatch.chdir(tmp_path)
+    JsonFileUrlRepository(path="urls.json")
+    assert (tmp_path / "urls.json").exists()

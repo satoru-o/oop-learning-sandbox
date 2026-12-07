@@ -24,7 +24,7 @@
 | T14 | 【発展】2つの `shorten` が同時に動いても、片方の書いた1件が消えない（lost update を防ぐ）。トランザクションの設計 | adapters | テスト | 未着手 |
 | T15 | 【発展】JSON ファイルの権限を `600` にし、ほかの利用者が読み書きできないようにする | adapters | テスト | 未着手 |
 | T16 | 【発展】`resolve` のときに `generate(url)` を計算し直し、コードと合わなければ、ファイルが書き換えられたとみなす | usecases | テスト | 未着手 |
-| T17 | `SHORTENER_DATA_FILE` のディレクトリがないとき、`JsonFileUrlRepository` が権限 `700` で作る | adapters | テスト | 未着手 |
+| T17 | `SHORTENER_DATA_FILE` のディレクトリがないとき、`JsonFileUrlRepository` が権限 `700` で作る | adapters | テスト | 済 |
 | T18 | JSON ファイルが壊れていて読めないとき、トレースバックを出さずに止まる | adapters | テスト | 未着手 |
 | T19 | 環境変数を `.env` に書き、`uv run --env-file` で渡せる。`.env` は `.gitignore` に入れる（T17 の前にやる） | 設定 | 手で確認 | 済 |
 

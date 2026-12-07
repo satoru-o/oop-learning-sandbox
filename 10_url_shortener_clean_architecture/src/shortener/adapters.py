@@ -27,6 +27,11 @@ class InMemoryUrlRepository:
 class JsonFileUrlRepository:
     def __init__(self, path: str):
         self._path = path
+        directory = os.path.dirname(self._path)
+        # "urls.json" のようにディレクトリを含まないパスなら、dirname は "" になり、作るものがない
+        if directory:
+            # ディレクトリがなければ持ち主だけの権限で作る。もうあれば何もしない
+            os.makedirs(directory, mode=0o700, exist_ok=True)
         if not os.path.exists(self._path):
             self._write({})
 

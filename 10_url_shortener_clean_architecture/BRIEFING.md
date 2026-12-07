@@ -330,11 +330,12 @@
   - `README.md`：「実行方法」の「ディレクトリは作らないので、先に `mkdir -p` で作っておく」を消す
   - `src/shortener/main.py`：変わらない
 - Test List：
-  - [ ] 存在しないディレクトリの中のパス（`tmp_path / "nodir" / "urls.json"`）で `JsonFileUrlRepository` を作ると、ディレクトリとファイルができる
-  - [ ] 2段続けて存在しないパス（`tmp_path / "a" / "b" / "urls.json"`）でも、ディレクトリとファイルができる。初めて使うマシンでは `~/.local/share/` もないことがある
-  - [ ] 作ったディレクトリ（ファイルのすぐ上のディレクトリ）の権限が `700` になる
-  - [ ] 権限 `755` のディレクトリがもうあるとき、その中のパスで作ると、ファイルはでき、ディレクトリの権限は `755` のまま変わらない
-  - [ ] 作ったあと、`save` したコードを `find` で引ける（作ったディレクトリに書き込める）
+  - [x] 存在しないディレクトリの中のパス（`tmp_path / "nodir" / "urls.json"`）で `JsonFileUrlRepository` を作ると、ディレクトリとファイルができる
+  - [x] 2段続けて存在しないパス（`tmp_path / "a" / "b" / "urls.json"`）でも、ディレクトリとファイルができる。初めて使うマシンでは `~/.local/share/` もないことがある
+  - [x] 作ったディレクトリ（ファイルのすぐ上のディレクトリ）の権限が `700` になる
+  - [x] 権限 `755` のディレクトリがもうあるとき、その中のパスで作ると、ファイルはでき、ディレクトリの権限は `755` のまま変わらない
+  - [x] 作ったあと、`save` したコードを `find` で引ける（作ったディレクトリに書き込める）
+  - [x] ディレクトリを含まないパス（`"urls.json"`）なら、今いるディレクトリに作る。Green を書くときに見つけて足した
 - 決めたこと：
   - ディレクトリがなければ、`JsonFileUrlRepository.__init__` が作る。あれば、そのまま使う。利用者に `mkdir -p` を打たせない
   - `SHORTENER_DATA_FILE` は残す。毎回打つのが面倒なので、`.env` に書いて `uv run --env-file` で渡す（T19）
@@ -344,6 +345,12 @@
   - `/root/shortener` のように、自分に書き込み権限がない場所の下で起きる `PermissionError` は扱わない。`SHORTENER_DATA_FILE` を設定するのは起動する本人で、そういう場所は指定しないため
   - `JsonFileUrlRepository` の動きとして、`tests/test_adapters_ca.py` でテストする。main は変わらない
 - 知っておくこと：`os.makedirs("x/y/z", mode=0o700)` で `mode` が効くのは、いちばん奥の `z` だけ。途中の `x` と `x/y` は、Claude のシェル（umask `0022`）では `755` になった
+- 作りながら決めたこと（ユーザーに頼まれて、Green は Claude が書いた）：
+  - `__init__` で `os.path.dirname(self._path)` を取り、`os.makedirs(directory, mode=0o700, exist_ok=True)` で作る。`exist_ok=True` なので、もうあるディレクトリでは何もせず、権限にも触らない
+  - `"urls.json"` のようにディレクトリを含まないパスでは、`os.path.dirname` が `""` を返す。`os.makedirs("")` は `FileNotFoundError: [Errno 2] No such file or directory: ''` を投げるので、`if directory:` で飛ばす
+- 確かめた結果（Claude のシェルで、`SHORTENER_DATA_FILE` だけコマンドの先頭で `.../t17/shortener/urls.json` に替えて打った。`t17` も `shortener` もない状態から）：
+  - `shorten https://example.com/very/long/path` → `ucpJ5q7`、終了コード 0。トレースバックは出ない
+  - 作られたディレクトリの権限は、`t17` が `755`、`shortener` が `700`。`mode` が効くのはいちばん奥だけ
 
 ### T19：環境変数を `.env` に書き、`uv run --env-file` で渡せる（T17 の前にやる）
 

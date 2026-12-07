@@ -91,5 +91,5 @@ uv run --env-file 10_url_shortener_clean_architecture/.env python -m shortener.m
 - うまくいったら、結果を標準出力に出して、終了コード 0 で終わります
 - 不正な URL や保存先にないコードなら、メッセージを標準エラー出力に出して、終了コード 1 で終わります
 - `SHORTENER_SALT` か `SHORTENER_DATA_FILE` が設定されていないか空なら、メッセージを標準エラー出力に出して、終了コード 1 で終わります
-- `SHORTENER_DATA_FILE` のファイルがなければ作ります。ディレクトリは作らないので、先に `mkdir -p ~/.local/share/shortener` で作っておきます（T17）
+- `SHORTENER_DATA_FILE` のファイルがなければ作ります。ディレクトリもなければ、持ち主だけが読み書きできる権限（`700`）で作ります
 - ファイルは `src` の中に置かないでください。git で管理しているので、データがコミットに混ざります
