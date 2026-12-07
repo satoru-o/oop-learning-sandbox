@@ -25,3 +25,24 @@ def test_Urlは作ったあと書き換えられない():
 
 def test_同じURLのUrlは等しい():
     assert Url("https://example.com") == Url("https://example.com")
+
+
+@pytest.mark.parametrize(
+    "value",
+    [
+        "https://example.com/a\x1b]0;hacked\x07b",  # ESC：端末が命令として読む
+        "https://example.com/a\nb",  # 改行：出力が2行になる
+        "https://example.com/a\r\nSet-Cookie: x=1",  # CRLF：HTTP のヘッダーが切れる
+        "https://example.com/a\x7fb",  # DEL
+        "https://example.com/a\u2028b",  # 行区切り：改行として扱う部品がある
+        "https://example.com/a\u202eb",  # 文字の向きを右から左に変える
+    ],
+)
+def test_表示できない文字の入ったURLは受け付けない(value):
+    with pytest.raises(InvalidUrlError):
+        Url(value)
+
+
+def test_日本語の入ったURLは受け付ける():
+    url = Url("https://例え.jp/パス")
+    assert url.value == "https://例え.jp/パス"

@@ -17,10 +17,10 @@ class Cli:
             try:
                 generated_code = self._shorten_url.execute(args.url)
             except InvalidUrlError as e:
-                print(f"不正な URL です: {e}", file=sys.stderr)
+                print(f"不正な URL です: {_printable(str(e))}", file=sys.stderr)
                 return 1
             except UrlRepositoryError as e:
-                print(f"保存先のファイルを読めません: {e}", file=sys.stderr)
+                print(f"保存先のファイルを読めません: {_printable(str(e))}", file=sys.stderr)
                 return 1
             print(f"{generated_code}")
             return 0
@@ -29,10 +29,10 @@ class Cli:
             try:
                 resolved_url = self._resolve_url.execute(args.code)
             except CodeNotFoundError as e:
-                print(f"コードが見つかりません: {e}", file=sys.stderr)
+                print(f"コードが見つかりません: {_printable(str(e))}", file=sys.stderr)
                 return 1
             except UrlRepositoryError as e:
-                print(f"保存先のファイルを読めません: {e}", file=sys.stderr)
+                print(f"保存先のファイルを読めません: {_printable(str(e))}", file=sys.stderr)
                 return 1
             print(f"{resolved_url}")
             return 0
@@ -46,3 +46,11 @@ class Cli:
         resolve = subparsers.add_parser("resolve", help="コードからURLを引く")
         resolve.add_argument("code", help="URLを引くためのコード")
         return parser
+
+
+def _printable(text: str) -> str:
+    """表示できない文字を \\x1b のような書き方に変え、端末に命令として読ませない"""
+    return "".join(
+        char if char.isprintable() else char.encode("unicode_escape").decode("ascii")
+        for char in text
+    )

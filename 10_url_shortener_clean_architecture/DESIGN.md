@@ -10,7 +10,7 @@
 
 | 名前 | 層 | ファイル | 役目 | 状態 |
 | --- | --- | --- | --- | --- |
-| `Url` | domain | `domain.py` | 正しい URL（http/https・ホスト名あり）だけを表す値 | 済 |
+| `Url` | domain | `domain.py` | 正しい URL（http/https・ホスト名あり・表示できない文字なし）だけを表す値 | 済 |
 | `InvalidUrlError` | domain | `domain.py` | 不正な URL を作ろうとしたときの例外 | 済 |
 | `CodeNotFoundError` | domain | `domain.py` | 保存先にないコードで URL を取り出そうとしたときの例外 | 済 |
 | `ShortenUrl` | usecases | `usecases.py` | URL を受け取って `Url` で検査し、コードを作って保存先に書き留め、コードを返す。すでに短縮してある URL なら、そのときのコードを返す | 済 |
@@ -21,7 +21,7 @@
 | `InMemoryUrlRepository` | adapters | `adapters.py` | `dict` で「コード → URL」を覚える保存先。URL からコードを引くときは総当たりで探す。プログラムを終えると消える | 済 |
 | `JsonFileUrlRepository` | adapters | `adapters.py` | JSON ファイルに `{"コード": "URL"}` を覚える保存先。プログラムを終えても残る。ファイルがなければ `__init__` で作る。ディレクトリもなければ、権限 `700` で作る。呼ばれるたびにファイルを読み、JSON として読めないか `{"コード": "URL"}` の形でなければ `UrlRepositoryError` を投げる。書くときは、権限 `600` の `.tmp` に書いてから名前を付け替える | 済 |
 | `HashCodeGenerator` | adapters | `adapters.py` | 固定のソルトを鍵にして URL の HMAC（SHA-256）を取り、その結果を62進数で書き表して、英数字7文字のコードにする。同じ URL からはいつも同じコードができる | 済 |
-| `Cli` | adapters | `cli.py` | `__init__` で `ShortenUrl` と `ResolveUrl` を受け取る。`run(argv)` で引数を `argparse` で読んでユースケースを呼び、結果を標準出力に、エラーを標準エラー出力に出して、終了コードを返す | 済 |
+| `Cli` | adapters | `cli.py` | `__init__` で `ShortenUrl` と `ResolveUrl` を受け取る。`run(argv)` で引数を `argparse` で読んでユースケースを呼び、結果を標準出力に、エラーを標準エラー出力に出して、終了コードを返す。エラーメッセージに入る表示できない文字は `\x1b` のような書き方に変える | 済 |
 | main | main | `main.py` | 環境変数 `SHORTENER_SALT` からソルトを、`SHORTENER_DATA_FILE` から保存先のパスを読み、具象クラスとユースケースと `Cli` を作って組み立て、`Cli.run(sys.argv[1:])` の戻り値を `sys.exit` に渡す。どちらかが設定されていないか空なら、メッセージを標準エラー出力に出して終了コード 1 で止まる | 済 |
 
 テストでは、`CodeGenerator` の代わりに `FixedCodeGenerator`（いつも同じコードを返す）や `SequenceCodeGenerator`（呼ばれるたびに、渡されたコードを順に返す）を使う。

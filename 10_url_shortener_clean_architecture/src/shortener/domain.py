@@ -15,6 +15,9 @@ class Url:
     value: str
 
     def __post_init__(self):
+        # ESC や改行は、端末や HTTP のヘッダーで命令や区切りとして読まれる
+        if not self.value.isprintable():
+            raise InvalidUrlError(self.value)
         parts = urlsplit(self.value)
         if parts.scheme not in ("http", "https") or not parts.netloc:
             raise InvalidUrlError(self.value)

@@ -442,3 +442,35 @@
 - テストを直したこと：残った `.tmp` のテストは、最初 `os.fchmod` を外しても通った。ファイルがないので `__init__` の `_write` が残った `.tmp` を先に使い（`644` のまま付け替え）、`save` のときには `.tmp` がもう新しく作られていたため。先に `urls.json` を置いて、`__init__` が書かないようにした。直したあとは、`os.fchmod` を外すと落ちることを確かめた
 - 確かめた結果：Claude のシェルで、`SHORTENER_DATA_FILE` を作業用のパスにして `shorten https://example.com` を打つと、`urls.json` は `600` だった
 - 気をつけること：前から使っている `urls.json` が `644` でも、次に `shorten` で新しい URL を書き留めたときに `600` になる
+
+### T13：制御文字（ESC・改行など）の入った URL は受け付けない
+
+- 今起きること（`notes/injection-through-input.md` の4〜6節）：
+  - `Url("https://example.com/a\x1b]0;hacked\x07b")` が通る。`resolve` で `print` すると、端末が ESC から始まる並びを命令として読む
+  - 改行の入った URL を `resolve` すると、出力が2行になる
+  - T11 で `Location` ヘッダーに入れると、改行のあとが別のヘッダーとして読まれる
+- 入力が流れ着く先：`shorten` に渡した URL は、`Url` の検査 → JSON ファイル → `resolve` の標準出力（端末）、または T11 の `Location` ヘッダーへ流れる。もう1つ、検査に落ちた URL も `InvalidUrlError` のメッセージとして `Cli` が標準エラー出力（端末）に出す
+- 触るファイル：
+  - `tests/test_domain_ca.py`・`tests/test_cli_ca.py`：Claude が Red のテストを足す
+  - `src/shortener/domain.py`：`Url.__post_init__`
+  - `src/shortener/cli.py`：エラーメッセージの出し方
+- Claude のシェルで `str.isprintable()` を確かめた：
+  - `False`：`\x1b`（ESC）、`\n`、`\x7f`（DEL）、`\x85`（NEL）、` `（行区切り）、`‮`（文字の向きを右から左に変える）、`​`（幅のない空白）、`　`（全角空白）
+  - `True`：半角空白、`https://例え.jp/パス`
+- Test List：
+  - [x] `Url` に ESC・`\n`・`\r\n`・DEL・` `・`‮` の入った文字列を渡すと `InvalidUrlError`
+  - [x] `Url("https://例え.jp/パス")` は通る（日本語を落とさない柵）
+  - [x] `Cli.run` に ESC の入った URL を `shorten` させると 1 を返し、標準エラー出力に ESC そのものは出ず、`\x1b` と書かれる
+  - [x] `Cli.run` に ESC の入ったコードを `resolve` させても、標準エラー出力に ESC そのものは出ない
+- 決めたこと：
+  - 検査は domain の `Url.__post_init__` に置き、`self.value.isprintable()` が `False` なら `InvalidUrlError`。制御文字の入った URL は、どの入口（CLI・HTTP）から来ても正しい URL ではないので、domain の決まりにする。`Cli` で表示する前に検査すると、T11 の `Location` ヘッダーで同じ検査をもう一度書くことになる
+  - 制御文字（Unicode の分類 `Cc`）だけでなく、`isprintable()` が `False` になるもの全部を断る。` ` は改行として扱う部品があり、`‮` は表示の順番を入れ替えて、別の URL に見せられる
+  - 半角空白は断らない。`isprintable()` が `True` で、端末やヘッダーで命令として読まれないため
+  - `Cli` は、利用者が渡した文字列をエラーメッセージに入れるとき、`isprintable()` が `False` の文字を `\x1b` のような書き方に変えてから出す。`InvalidUrlError` のメッセージには、断った URL がそのまま入っているため
+  - `resolve` の標準出力に出す URL は変えない。スクリプトが受け取る値を変えないため。ファイルを書き換えて入れられた制御文字は、T16 で見つける
+- Green で書いたこと：
+  - `Url.__post_init__` の最初で `self.value.isprintable()` を確かめ、`False` なら `InvalidUrlError(self.value)`
+  - `cli.py` に `_printable(text)` を足した。`isprintable()` が `False` の文字を `char.encode("unicode_escape").decode("ascii")` で `\x1b` のような書き方に変え、ほかの文字（日本語も）はそのまま残す。`Cli.run` の4つのエラーメッセージで、例外のメッセージを `_printable(str(e))` に通す
+- 確かめた結果（Claude のシェル）：
+  - `shorten $'https://example.com/a\e]0;hacked\ab'` → `不正な URL です: https://example.com/a\x1b]0;hacked\x07b`、終了コード 1。ESC そのものは出ない
+  - サブコマンドの位置に ESC を入れると、argparse が `invalid choice: '\x1b[2J'` と出す。argparse は値を `repr` で書くので、もともと ESC そのものは出ない

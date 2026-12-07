@@ -91,3 +91,22 @@ def test_resolveで保存先を読めないとメッセージを標準エラー�
     assert exit_code == 1
     assert "urls.json" in captured.err
     assert captured.out == ""
+
+
+def test_shortenに表示できない文字の入ったURLを渡すと書き換えてメッセージに出す(capsys):
+    cli = make_cli()
+    exit_code = cli.run(["shorten", "https://example.com/a\x1b]0;hacked\x07b"])
+    captured = capsys.readouterr()
+    assert exit_code == 1
+    assert "\x1b" not in captured.err
+    assert "\x07" not in captured.err
+    assert "https://example.com/a\\x1b]0;hacked\\x07b" in captured.err
+
+
+def test_resolveに表示できない文字の入ったコードを渡すと書き換えてメッセージに出す(capsys):
+    cli = make_cli()
+    exit_code = cli.run(["resolve", "abc\x1b[2J"])
+    captured = capsys.readouterr()
+    assert exit_code == 1
+    assert "\x1b" not in captured.err
+    assert "abc\\x1b[2J" in captured.err
