@@ -40,3 +40,4 @@
 | [0012](0012-json-file-repository-path-from-env-and-read-each-call.md) | `JsonFileUrlRepository` は `SHORTENER_DATA_FILE` のパスに `{"コード": "URL"}` を書き、呼ばれるたびにファイルを読む | accepted |
 | [0013](0013-atomic-write-with-tmp-file-and-os-replace.md) | JSON ファイルは同じディレクトリの `.tmp` に書き終えてから、`os.replace` で本物の名前に付け替える | accepted |
 | [0014](0014-env-file-with-uv-run-and-gitignore.md) | 環境変数は `.env` に書いて `uv run --env-file` で渡し、`.env` は `.gitignore` に入れて権限 `600` にする | accepted |
+| [0015](0015-json-file-repository-creates-directory-with-700.md) | `JsonFileUrlRepository` は、`SHORTENER_DATA_FILE` のディレクトリがなければ権限 `700` で作る | accepted |
