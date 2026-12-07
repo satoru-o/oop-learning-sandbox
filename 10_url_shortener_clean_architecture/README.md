@@ -43,6 +43,7 @@
 - [x] `domain` / `usecases` が `adapters` を import していない
 - [x] 保存先をメモリ → JSONファイルに替えても、`usecases` のコードは変わらない
 - [x] CLI で `shorten <url>` / `resolve <code>` が動く
+- [x] 【発展】HTTP で `POST /shorten` / `GET /<code>` が動く
 
 ## 📁 構成（叩き台。進めながら変えてOK）
 
@@ -94,3 +95,21 @@ uv run --env-file 10_url_shortener_clean_architecture/.env python -m shortener.m
 - `SHORTENER_SALT` か `SHORTENER_DATA_FILE` が設定されていないか空なら、メッセージを標準エラー出力に出して、終了コード 1 で終わります
 - `SHORTENER_DATA_FILE` のファイルがなければ作ります。ディレクトリもなければ、持ち主だけが読み書きできる権限（`700`）で作ります
 - ファイルは `src` の中に置かないでください。git で管理しているので、データがコミットに混ざります
+
+HTTP の入口も、リポジトリの一番上で起動します。`127.0.0.1` だけで待ち受けるので、同じマシンの外からは使えません。ポートは環境変数 `SHORTENER_PORT` で渡します（なければ `8000`）。
+
+```bash
+uv run --env-file 10_url_shortener_clean_architecture/.env python -m shortener.serve
+```
+
+別のシェルから打ちます。
+
+```bash
+curl -X POST --data-binary 'https://example.com/very/long/path' http://127.0.0.1:8000/shorten
+curl -i http://127.0.0.1:8000/<コード>
+```
+
+| 操作 | うまくいったとき | 失敗したとき |
+| --- | --- | --- |
+| `POST /shorten`（本文に URL） | `201`、本文にコード | 不正な URL・UTF-8 でない本文は `400`、`Content-Length` がないと `411`、4096 バイトを超えると `413`、コードがぶつかると `409`、保存先を読めないと `500` |
+| `GET /<コード>` | `302`、`Location` に元の URL | 見つからないと `404`、書き換えられているか保存先を読めないと `500` |

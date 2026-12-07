@@ -560,3 +560,63 @@
   - `__init__` の「ファイルがなければ `{}` を書く」も `with self._lock():` の中に入れた
   - `fcntl.flock` は、同じプログラムの中のスレッドどうしでも効く。`_lock()` を呼ぶたびに `os.open` で `.lock` を開き直すので、スレッドごとに別々に開いたファイルになり、ロックが取り合いになる
 - 確かめた結果：Green のあとテストを5回続けて走らせ、5回とも通った。再現用のスクリプトでも 160 件すべてが残り、例外は出なかった
+
+### T11：HTTP の入口
+
+- 作るもの：README の要求5「入口を CLI に加えて HTTP（`http.server`）でも使える」。`Cli` と同じく、`ShortenUrl` と `ResolveUrl` を受け取って呼ぶだけの入口を、adapters に足す
+- 操作：
+  - `POST /shorten`（本文に URL）→ `201 Created`、本文にコード
+  - `GET /<コード>` → `302 Found`、`Location` ヘッダーに元の URL。ブラウザーで開くと元の URL へ移る
+- 使う側：新しく作る起動用のモジュールが、main と同じ組み立てで作ったユースケースを渡してサーバーを起動する
+- 入力が流れ着く先：
+  - `POST` の本文 → `ShortenUrl` → `Url` の検査（T13 で制御文字を断る）→ `urls.json`
+  - `GET` のパス → `ResolveUrl` → `Location` ヘッダー → 利用者のブラウザー
+  - リクエストの1行目 → `http.server` のログ（標準エラー出力）
+- Claude のシェルで確かめた `http.server`（Python 3.11.13）の動き：
+  - `BaseHTTPRequestHandler.send_header` は `("%s: %s\r\n" % (keyword, value)).encode('latin-1', 'strict')` で、値を確かめない。改行の入った値を渡すとヘッダーが切れる。T13 で `Url` が改行を断るので、`urls.json` を書き換えない限り届かない。書き換えは T16 で見つける
+  - `latin-1` にない文字（日本語など）の入った値は `UnicodeEncodeError` になる
+  - `log_message` は、制御文字を `\x1b` のような書き方に変えてから標準エラー出力に出す
+- 触るファイル：
+  - `tests/test_web_ca.py`（新しく作る）：Claude が Red のテストを書く
+  - `src/shortener/web.py`（新しく作る）：HTTP の入口
+  - `src/shortener/main.py`：ユースケースの組み立てを、`Cli` とサーバーで分け合えるようにする
+  - `src/shortener/serve.py`（新しく作る）：サーバーを起動する
+  - `README.md`・`DESIGN.md`
+- Test List：
+  - [x] `POST /shorten` に URL を送ると `201` と、本文にコードが返る
+  - [x] そのコードで `GET /<コード>` すると `302` と、`Location` に元の URL が返る
+  - [x] 保存先にないコードを `GET` すると `404`
+  - [x] 不正な URL を `POST` すると `400`
+  - [x] `\r\nSet-Cookie: x=1` の入った URL を `POST` すると `400` で、`Set-Cookie` ヘッダーは返らない
+  - [x] 日本語の入った URL は、`Location` にパーセントエンコードして入る（`https://example.com/パス` → `https://example.com/%E3%83%91%E3%82%B9`）
+  - [x] 本文が 4096 バイトより大きいと `413`。`Content-Length` がないと `411`
+  - [x] コードがぶつかると `409`。保存先の URL が書き換えられていたら `500` で、`Location` は返らない。保存先を読めなければ `500`
+  - [x] `POST /` や `GET /` など、ほかのパスは `404`
+- 決めたこと：
+  - `http.server` の `ThreadingHTTPServer` を継承した `ShortenerHttpServer` が、`__init__` で `ShortenUrl` と `ResolveUrl` を受け取って持つ。リクエストごとに作られる `ShortenerRequestHandler` は、`self.server` からユースケースを取り出す。ハンドラーは `http.server` が作るので、`__init__` に引数を渡せないため
+  - ファイル名は `web.py` にする。`http.py` にすると、標準ライブラリの `http` と同じ名前になって紛らわしい
+  - `POST` の本文は UTF-8 の文字列で、前後の空白と改行を `strip()` で落とす。`curl --data-binary @file` で末尾に改行が付いても通るようにする
+  - 本文は 4096 バイトまで。`Content-Length` を見て、それより大きければ読まずに `413` を返す。大きな本文を送り続けてメモリを使い切らせる攻撃を防ぐ
+  - 応答の本文は `text/plain; charset=utf-8`。エラーの本文には、利用者が送った文字列を入れない。決まった文言だけを返す
+  - `Location` には、`urllib.parse.quote(url, safe=string.punctuation)` で、空白と ASCII 以外の文字だけをパーセントエンコードして入れる。ブラウザーは、ホスト名のパーセントエンコードもほどいて扱う（WHATWG URL Standard）
+  - サーバーは `127.0.0.1` だけで待ち受ける。同じマシンの外からは使えない。外に出すときは、前に別のサーバー（リバースプロキシ）を置く前提
+  - ポートは環境変数 `SHORTENER_PORT` で渡す。なければ `8000`
+  - 組み立ては main の `create_usecases()` にまとめ、`create_cli()` と、サーバーを作る `create_server()` がそれを使う。起動は `python -m shortener.serve`
+  - 短縮 URL を使ったフィッシング（だれかが悪いサイトを短縮して配る）は扱わない。短縮 URL のサービスがもともと持つ性質で、このチケットの外
+- Red：`tests/test_web_ca.py` が `ModuleNotFoundError: No module named 'shortener.web'` で集められずに落ちた
+- Green で書いたこと：
+  - `web.py` に `ShortenerHttpServer`（`ThreadingHTTPServer` を継承）と `ShortenerRequestHandler`（`BaseHTTPRequestHandler` を継承）を作った
+  - `do_POST`：パスが `/shorten` でなければ `404`。`Content-Length` を `int` にできなければ `411`、負か 4096 より大きければ読まずに `413`。本文を UTF-8 で読めなければ `400`。`ShortenUrl.execute` の例外を `400`（`InvalidUrlError`）・`409`（`CodeCollisionError`）・`500`（`UrlRepositoryError`）に変える
+  - `do_GET`：パスから先頭の `/` を外したものをコードにする。空か `/` を含めば `404`。`ResolveUrl.execute` の例外を `404`（`CodeNotFoundError`）・`500`（`UrlTamperedError`・`UrlRepositoryError`）に変える。見つかれば `302` と `Location`
+  - main に `create_usecases()` を作り、`create_cli()` と `create_server()` がそれを使う。`create_server()` は `SHORTENER_PORT` が数字でなければ `ValueError`
+  - `serve.py` が `create_server()` を呼び、`serve_forever()` で待ち受ける。Ctrl+C で止まる
+- テストで直したこと：最初はテストが 9 秒かかった。`server.shutdown()` は、`serve_forever` が `poll_interval`（既定 0.5 秒）ごとに見に来るまで待つため。テストでは `poll_interval=0.01` にして、0.8 秒になった
+- `Content-Length` が `-1` だと、`self.rfile.read(-1)` が接続が切れるまで読み続ける。Green を書くときに気づき、負の値も `413` にした
+- 確かめた結果（Claude のシェルで `SHORTENER_PORT=18765` にして `python -m shortener.serve` を起動し、curl で打った）：
+  - `POST /shorten`（`https://example.com/very/long/path`）→ `ucpJ5q7`
+  - `GET /ucpJ5q7` → `HTTP/1.0 302 Found`、`Location: https://example.com/very/long/path`
+  - `https://example.com/パス?q=あ b` を短縮して `GET` → `Location: https://example.com/%E3%83%91%E3%82%B9?q=%E3%81%82%20b`
+  - `$'https://example.com/a\r\nSet-Cookie: x=1'` を `POST` → `400 Bad Request`、`Set-Cookie` は返らない
+  - 5000 バイトの本文 → `413 Request Entity Too Large`
+  - `ss -ltn` で、`127.0.0.1:18765` だけで待ち受けていることを確かめた
+  - `urls.json` と `urls.json.lock` は、どちらも権限 `600`
