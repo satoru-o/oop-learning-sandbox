@@ -3,6 +3,8 @@ import json
 import os
 import string
 
+from shortener.usecases import UrlRepositoryError
+
 CODE_LENGTH = 7
 CODE_CHARS = string.ascii_uppercase + string.ascii_lowercase + string.digits
 
@@ -50,8 +52,17 @@ class JsonFileUrlRepository:
         return None
 
     def _load(self) -> dict[str, str]:
-        with open(self._path, encoding="utf-8") as f:
-            return json.load(f)
+        try:
+            with open(self._path, encoding="utf-8") as f:
+                data = json.load(f)
+        except ValueError as e:
+            # json.JSONDecodeError と UnicodeDecodeError は、どちらも ValueError の仲間
+            raise UrlRepositoryError(f"{self._path}（{e}）") from e
+        if not isinstance(data, dict) or not all(
+            isinstance(code, str) and isinstance(url, str) for code, url in data.items()
+        ):
+            raise UrlRepositoryError(f'{self._path}（{{"コード": "URL"}} の形ではありません）')
+        return data
 
     def _write(self, data: dict[str, str]) -> None:
         # 別のファイルに書き終えてから名前を付け替え、半分だけ書かれたファイルを残さない

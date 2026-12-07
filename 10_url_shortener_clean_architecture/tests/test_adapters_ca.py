@@ -7,6 +7,7 @@ from shortener.adapters import (
     InMemoryUrlRepository,
     JsonFileUrlRepository,
 )
+from shortener.usecases import UrlRepositoryError
 
 
 def test_書き留めたコードでURLを取り出せる():
@@ -135,3 +136,31 @@ def test_JSONファイルの保存先はディレクトリを含まないパス�
     monkeypatch.chdir(tmp_path)
     JsonFileUrlRepository(path="urls.json")
     assert (tmp_path / "urls.json").exists()
+
+
+@pytest.mark.parametrize(
+    "content",
+    [
+        b'{"abc',  # JSON の途中で切れている
+        b"\xff",  # UTF-8 として読めない
+        b"[]",  # JSON として正しいが dict でない
+        b'{"abc123": 1}',  # URL が文字列でない
+    ],
+)
+def test_JSONファイルの保存先は壊れたファイルを読むと例外を投げる(tmp_path, content):
+    path = tmp_path / "urls.json"
+    path.write_bytes(content)
+    repository = JsonFileUrlRepository(path=str(path))
+    with pytest.raises(UrlRepositoryError, match="urls.json"):
+        repository.find("abc123")
+    with pytest.raises(UrlRepositoryError):
+        repository.find_code("https://example.com/very/long/path")
+
+
+def test_JSONファイルの保存先は壊れたファイルを上書きしない(tmp_path):
+    path = tmp_path / "urls.json"
+    path.write_bytes(b'{"abc')
+    repository = JsonFileUrlRepository(path=str(path))
+    with pytest.raises(UrlRepositoryError):
+        repository.save("abc123", "https://example.com/very/long/path")
+    assert path.read_bytes() == b'{"abc'

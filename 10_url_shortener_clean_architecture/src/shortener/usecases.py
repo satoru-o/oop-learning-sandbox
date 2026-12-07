@@ -7,6 +7,10 @@ class CodeGenerator(Protocol):
     def generate(self, url: str) -> str: ...
 
 
+class UrlRepositoryError(Exception):
+    """保存先を読めないエラー。UrlRepository を満たす保存先は、読めないときにこれを投げる"""
+
+
 class UrlRepository(Protocol):
     def save(self, code: str, url: str) -> None: ...
 

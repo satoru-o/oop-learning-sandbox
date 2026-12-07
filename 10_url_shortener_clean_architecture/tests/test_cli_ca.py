@@ -1,6 +1,6 @@
 from shortener.adapters import InMemoryUrlRepository
 from shortener.cli import Cli
-from shortener.usecases import ResolveUrl, ShortenUrl
+from shortener.usecases import ResolveUrl, ShortenUrl, UrlRepositoryError
 
 
 class FixedCodeGenerator:
@@ -53,4 +53,41 @@ def test_resolveに保存先にないコードを渡すとメッセージを標�
     captured = capsys.readouterr()
     assert exit_code == 1
     assert "nothing" in captured.err
+    assert captured.out == ""
+
+
+class BrokenUrlRepository:
+    """どのメソッドを呼んでも、読めなかったことを表す例外を投げる、テスト用の保存先"""
+
+    def save(self, code: str, url: str) -> None:
+        raise UrlRepositoryError("urls.json")
+
+    def find(self, code: str) -> str | None:
+        raise UrlRepositoryError("urls.json")
+
+    def find_code(self, url: str) -> str | None:
+        raise UrlRepositoryError("urls.json")
+
+
+def make_broken_cli() -> Cli:
+    repository = BrokenUrlRepository()
+    return Cli(
+        shorten_url=ShortenUrl(generator=FixedCodeGenerator("abc123"), repository=repository),
+        resolve_url=ResolveUrl(repository=repository),
+    )
+
+
+def test_shortenで保存先を読めないとメッセージを標準エラー出力に出して1を返す(capsys):
+    exit_code = make_broken_cli().run(["shorten", "https://example.com/very/long/path"])
+    captured = capsys.readouterr()
+    assert exit_code == 1
+    assert "urls.json" in captured.err
+    assert captured.out == ""
+
+
+def test_resolveで保存先を読めないとメッセージを標準エラー出力に出して1を返す(capsys):
+    exit_code = make_broken_cli().run(["resolve", "abc123"])
+    captured = capsys.readouterr()
+    assert exit_code == 1
+    assert "urls.json" in captured.err
     assert captured.out == ""

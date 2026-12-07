@@ -378,3 +378,42 @@
   - ユーザーが `secrets.token_urlsafe(32)` でソルトを作って `.env` に書いた。Claude は値を見ずに、43 文字で `dev-salt` でないことだけを確かめた
   - Claude のシェルで、`SHORTENER_DATA_FILE` だけコマンドの先頭で作業用のパスに替えて打った。`shorten https://example.com/very/long/path` → `ucpJ5q7`、`resolve ucpJ5q7` → 元の URL。どちらも終了コード 0
   - `chmod 600` のあとも、`uv` は `.env` を読めた（持ち主の `vscode` として動くため）
+
+### T18：JSON ファイルが壊れていて読めないとき、トレースバックを出さずに止まる
+
+ユーザーに「残りチケットも殲滅していいよ」と任されたので、T18 からは打ち合わせの決定も Green も Claude が行った。
+
+- 今起きること：`urls.json` の中身が `{"abc` だと、`resolve` が `json.decoder.JSONDecodeError: Unterminated string starting at: line 1 column 2 (char 1)` のトレースバックを出す（T10 で確かめた）
+- 使う側：`ShortenUrl.execute` が `find_code` / `save` を、`ResolveUrl.execute` が `find` を呼ぶ。どれも `JsonFileUrlRepository._load` でファイルを読む。`Cli.run` が例外を受けて、メッセージと終了コードに変える
+- 入力が流れ着く先：ファイルの中身は、`shorten` で書いた URL か、手で書き換えられたもの。読めない中身を読んだら、それ以上先へ流さない
+- 壊れ方（Claude のシェルで `_load` に食わせて確かめた）：
+  - JSON の途中で切れている（`{"abc`）→ `json.JSONDecodeError`
+  - UTF-8 として読めないバイト（`b"\xff"`）→ `UnicodeDecodeError`
+  - JSON として正しいが `dict` でない（`[]`）→ `find` の `.get` が `AttributeError`
+  - 値が文字列でない（`{"abc123": 1}`）→ `find` が `1` を返し、`resolve` が `1` を出す
+- 触るファイル：
+  - `tests/test_adapters_ca.py`・`tests/test_cli_ca.py`：Claude が Red のテストを足す
+  - `src/shortener/usecases.py`：保存先が読めないことを表す例外を足す
+  - `src/shortener/adapters.py`：`JsonFileUrlRepository._load`
+  - `src/shortener/cli.py`：`Cli.run`
+- Test List：
+  - [x] 中身が `{"abc` のファイルで `find` を呼ぶと `UrlRepositoryError` が投げられ、メッセージにファイルのパスが入る
+  - [x] UTF-8 として読めないファイルでも `UrlRepositoryError`
+  - [x] 中身が `[]` のファイルでも `UrlRepositoryError`
+  - [x] 中身が `{"abc123": 1}` のファイルでも `UrlRepositoryError`
+  - [x] `find_code` と `save` も、壊れたファイルでは `UrlRepositoryError` を投げる（`save` はファイルを上書きしない）
+  - [x] 保存先が `UrlRepositoryError` を投げると、`Cli.run` の `shorten` と `resolve` はメッセージを標準エラー出力に出して 1 を返す
+- 決めたこと：
+  - 例外クラス `UrlRepositoryError` は usecases の `usecases.py` に、`UrlRepository`（Protocol）と並べて置く。「保存先が読めないときはこれを投げる」も Protocol の約束に入るため。domain の `InvalidUrlError`・`CodeNotFoundError` は利用者の入力についての決まりで、ファイルが壊れたことは domain の知ることではない
+  - `Cli` は adapters の `JsonFileUrlRepository` を知らないまま、usecases の `UrlRepositoryError` だけを `except` する
+  - 壊れたファイルを直したり消したりはしない。`save` で上書きすると、手で直せば戻せたはずの中身が消える
+  - 利用者へのメッセージは `保存先のファイルを読めません: <パス>（<理由>）`
+- Green で書いたこと：
+  - `JsonFileUrlRepository._load` が `ValueError` を `except` し、`UrlRepositoryError` に変えて投げる。`json.JSONDecodeError` と `UnicodeDecodeError` は、どちらも `ValueError` を継承している
+  - `json.load` のあとで、`dict` であることと、キーと値がどれも `str` であることを確かめる
+  - `save` も `_load` から始まるので、壊れたファイルでは書く前に `UrlRepositoryError` が出て、ファイルは上書きされない
+  - `Cli.run` の `shorten` と `resolve` が、それぞれ `UrlRepositoryError` を `except` する
+- 確かめた結果（Claude のシェルで、`SHORTENER_DATA_FILE` だけ作業用のパスに替えて打った）：
+  - 中身 `{"abc` で `resolve abc1234` → `保存先のファイルを読めません: .../urls.json（Unterminated string starting at: line 1 column 2 (char 1)）`、終了コード 1
+  - 中身 `[]` で `resolve` → `保存先のファイルを読めません: .../urls.json（{"コード": "URL"} の形ではありません）`、終了コード 1
+  - 中身 `[]` で `shorten https://example.com` → 同じメッセージで終了コード 1。ファイルは `[]` のまま

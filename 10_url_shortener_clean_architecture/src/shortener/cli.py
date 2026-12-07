@@ -2,7 +2,7 @@ import argparse
 import sys
 
 from shortener.domain import CodeNotFoundError, InvalidUrlError
-from shortener.usecases import ResolveUrl, ShortenUrl
+from shortener.usecases import ResolveUrl, ShortenUrl, UrlRepositoryError
 
 
 class Cli:
@@ -19,6 +19,9 @@ class Cli:
             except InvalidUrlError as e:
                 print(f"不正な URL です: {e}", file=sys.stderr)
                 return 1
+            except UrlRepositoryError as e:
+                print(f"保存先のファイルを読めません: {e}", file=sys.stderr)
+                return 1
             print(f"{generated_code}")
             return 0
 
@@ -27,6 +30,9 @@ class Cli:
                 resolved_url = self._resolve_url.execute(args.code)
             except CodeNotFoundError as e:
                 print(f"コードが見つかりません: {e}", file=sys.stderr)
+                return 1
+            except UrlRepositoryError as e:
+                print(f"保存先のファイルを読めません: {e}", file=sys.stderr)
                 return 1
             print(f"{resolved_url}")
             return 0
