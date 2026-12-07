@@ -44,3 +44,4 @@
 | [0016](0016-url-repository-error-in-usecases.md) | 保存先を読めないことは usecases の `UrlRepositoryError` で表し、`Cli` が終了コード 1 に変える | accepted |
 | [0017](0017-json-file-written-with-600.md) | JSON ファイルは、権限 `600` で作った `.tmp` に書いてから付け替える | accepted |
 | [0018](0018-url-rejects-unprintable-and-cli-escapes-messages.md) | 表示できない文字の入った URL は `Url` が断り、`Cli` はエラーメッセージの表示できない文字を書き換えて出す | accepted |
+| [0019](0019-resolve-url-recomputes-code-to-detect-tampering.md) | `ResolveUrl` は URL からコードを計算し直し、合わなければ `UrlTamperedError` を投げる | accepted |
