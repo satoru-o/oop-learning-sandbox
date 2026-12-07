@@ -164,3 +164,28 @@ def test_JSONファイルの保存先は壊れたファイルを上書きしな�
     with pytest.raises(UrlRepositoryError):
         repository.save("abc123", "https://example.com/very/long/path")
     assert path.read_bytes() == b'{"abc'
+
+
+def test_JSONファイルの保存先は作ったファイルを持ち主だけの権限にする(tmp_path):
+    path = tmp_path / "urls.json"
+    JsonFileUrlRepository(path=str(path))
+    assert stat.S_IMODE(path.stat().st_mode) == 0o600
+
+
+def test_JSONファイルの保存先は書き留めるとファイルを持ち主だけの権限にする(tmp_path):
+    path = tmp_path / "urls.json"
+    path.write_text("{}", encoding="utf-8")
+    path.chmod(0o644)
+    JsonFileUrlRepository(path=str(path)).save("abc123", "https://example.com/very/long/path")
+    assert stat.S_IMODE(path.stat().st_mode) == 0o600
+
+
+def test_JSONファイルの保存先は前の失敗で残った一時ファイルの権限を引き継がない(tmp_path):
+    path = tmp_path / "urls.json"
+    # ファイルがあれば __init__ は書かないので、残った .tmp を最初に開くのは save になる
+    path.write_text("{}", encoding="utf-8")
+    tmp = tmp_path / "urls.json.tmp"
+    tmp.write_text("", encoding="utf-8")
+    tmp.chmod(0o644)
+    JsonFileUrlRepository(path=str(path)).save("abc123", "https://example.com/very/long/path")
+    assert stat.S_IMODE(path.stat().st_mode) == 0o600

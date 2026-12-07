@@ -67,7 +67,11 @@ class JsonFileUrlRepository:
     def _write(self, data: dict[str, str]) -> None:
         # 別のファイルに書き終えてから名前を付け替え、半分だけ書かれたファイルを残さない
         tmp_path = self._path + ".tmp"
-        with open(tmp_path, "w", encoding="utf-8") as f:
+        # 中身を書く前に持ち主だけの権限にし、書いている途中でもほかの利用者に読ませない
+        fd = os.open(tmp_path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+        # os.open の 0o600 は新しく作るときだけ効く。前の失敗で残った .tmp のために付け直す
+        os.fchmod(fd, 0o600)
+        with open(fd, "w", encoding="utf-8") as f:
             json.dump(data, f)
         os.replace(tmp_path, self._path)
 

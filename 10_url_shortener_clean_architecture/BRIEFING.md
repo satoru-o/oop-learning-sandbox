@@ -417,3 +417,28 @@
   - 中身 `{"abc` で `resolve abc1234` → `保存先のファイルを読めません: .../urls.json（Unterminated string starting at: line 1 column 2 (char 1)）`、終了コード 1
   - 中身 `[]` で `resolve` → `保存先のファイルを読めません: .../urls.json（{"コード": "URL"} の形ではありません）`、終了コード 1
   - 中身 `[]` で `shorten https://example.com` → 同じメッセージで終了コード 1。ファイルは `[]` のまま
+
+### T15：JSON ファイルの権限を `600` にし、ほかの利用者が読み書きできないようにする
+
+- 今起きること：`_write` は `open(tmp_path, "w")` で `.tmp` を作り、`os.replace` で本物の名前に付け替える。`open` で作るファイルの権限は umask で決まり、umask `0022` では `644`（ほかの利用者も読める）になる
+- 使う側：`JsonFileUrlRepository.__init__`（ファイルがないとき）と `save` が `_write` を呼ぶ
+- 入力が流れ着く先：ファイルには、利用者が `shorten` に渡した URL が書かれる。ほかの利用者が書き換えられると、`resolve` の出力に好きな文字列を出せる（`notes/json-file-holes.md` の3節）
+- Claude のシェルで確かめたこと：
+  - `os.replace("c.tmp", "b.json")` のあと、`b.json` の権限は `c.tmp` の権限（`600`）になる。前の `b.json` の権限（`644`）は残らない
+  - `os.open(path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)` の `0o600` は、ファイルを新しく作るときだけ効く。前の `.tmp` が `644` で残っていると、`644` のまま開く
+- 触るファイル：
+  - `tests/test_adapters_ca.py`：Claude が Red のテストを足す
+  - `src/shortener/adapters.py`：`JsonFileUrlRepository._write`
+- Test List：
+  - [x] `__init__` で作ったファイルの権限が `600`
+  - [x] 権限 `644` のファイルがもうあるとき、`save` のあとは `600` になる
+  - [x] 権限 `644` の `.tmp` が前の失敗で残っていても、`save` のあとファイルは `600` になる
+- 決めたこと：
+  - `.tmp` を権限 `600` で作ってから中身を書く。`os.replace` で付け替えると、本物のファイルも `600` になる。書いたあとで `chmod` すると、書いてから `chmod` するまでのあいだ、ほかの利用者に読める
+  - 前の `.tmp` が残っていたときのために、開いたあと `os.fchmod` でも `600` にする
+  - もうあるファイルが `644` でも、`save` で `600` に替える。`_write` は毎回新しいファイルを作って付け替えるので、前のファイルの権限を写す処理を書かない限り、権限は `.tmp` のものになる。ディレクトリ（T17）と違い、このファイルはこのプログラムが毎回書き直すものなので、権限もこのプログラムが決める
+- Green で書いたこと：
+  - `_write` が `.tmp` を `os.open(tmp_path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)` で開き、`os.fchmod(fd, 0o600)` で付け直してから、`open(fd, "w", encoding="utf-8")` で中身を書く
+- テストを直したこと：残った `.tmp` のテストは、最初 `os.fchmod` を外しても通った。ファイルがないので `__init__` の `_write` が残った `.tmp` を先に使い（`644` のまま付け替え）、`save` のときには `.tmp` がもう新しく作られていたため。先に `urls.json` を置いて、`__init__` が書かないようにした。直したあとは、`os.fchmod` を外すと落ちることを確かめた
+- 確かめた結果：Claude のシェルで、`SHORTENER_DATA_FILE` を作業用のパスにして `shorten https://example.com` を打つと、`urls.json` は `600` だった
+- 気をつけること：前から使っている `urls.json` が `644` でも、次に `shorten` で新しい URL を書き留めたときに `600` になる
