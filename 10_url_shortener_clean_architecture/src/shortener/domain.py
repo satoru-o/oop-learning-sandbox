@@ -14,6 +14,10 @@ class UrlTamperedError(Exception):
     """保存先の URL がコードと合わない（書き換えられた）エラー"""
 
 
+class CodeCollisionError(Exception):
+    """作ったコードが、違う URL ですでに使われているエラー"""
+
+
 @dataclass(frozen=True)
 class Url:
     value: str

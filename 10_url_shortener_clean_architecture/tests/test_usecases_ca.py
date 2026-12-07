@@ -6,7 +6,12 @@ from shortener.adapters import (
     InMemoryUrlRepository,
     JsonFileUrlRepository,
 )
-from shortener.domain import CodeNotFoundError, InvalidUrlError, UrlTamperedError
+from shortener.domain import (
+    CodeCollisionError,
+    CodeNotFoundError,
+    InvalidUrlError,
+    UrlTamperedError,
+)
 from shortener.usecases import ResolveUrl, ShortenUrl
 
 
@@ -140,3 +145,12 @@ def test_ハッシュの生成器で短縮したあとファイルのURLを書�
     resolve = ResolveUrl(generator=generator, repository=JsonFileUrlRepository(path=str(path)))
     with pytest.raises(UrlTamperedError, match=code):
         resolve.execute(code)
+
+
+def test_作ったコードが違うURLですでに使われていたら例外を投げて上書きしない():
+    repository = InMemoryUrlRepository()
+    shorten = ShortenUrl(generator=FixedCodeGenerator("abc123"), repository=repository)
+    shorten.execute("https://example.com/very/long/path")
+    with pytest.raises(CodeCollisionError, match="abc123"):
+        shorten.execute("https://example.com/another/path")
+    assert repository.find("abc123") == "https://example.com/very/long/path"

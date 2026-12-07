@@ -15,6 +15,7 @@
 | `CodeNotFoundError` | domain | `domain.py` | 保存先にないコードで URL を取り出そうとしたときの例外 | 済 |
 | `ShortenUrl` | usecases | `usecases.py` | URL を受け取って `Url` で検査し、コードを作って保存先に書き留め、コードを返す。すでに短縮してある URL なら、そのときのコードを返す | 済 |
 | `UrlTamperedError` | domain | `domain.py` | 保存先の URL から計算し直したコードが、引いたコードと合わないときの例外（ファイルが書き換えられた） | 済 |
+| `CodeCollisionError` | domain | `domain.py` | 作ったコードが、違う URL ですでに使われているときの例外。前の URL を上書きしない | 済 |
 | `ResolveUrl` | usecases | `usecases.py` | コードを受け取り、保存先を見に行って元の URL を返す。コード生成器で URL からコードを計算し直し、合わなければ `UrlTamperedError` を投げる | 済 |
 | `CodeGenerator` | usecases | `usecases.py` | コード生成器の約束ごと（Protocol）。`generate(url)` で URL からコードを作る | 済 |
 | `UrlRepositoryError` | usecases | `usecases.py` | 保存先を読めないときの例外。`UrlRepository` を満たす保存先が投げ、`Cli` がメッセージと終了コード 1 に変える | 済 |
@@ -52,7 +53,7 @@ domain（Url / InvalidUrlError / CodeNotFoundError）
 1. `Cli.run` が引数から URL の文字列を受け取り、`ShortenUrl` に渡す
 2. `ShortenUrl` が `Url` を作って検査する（不正なら `InvalidUrlError`）
 3. 保存先に URL からコードを引く。見つかれば、そのコードを返す（5へ）
-4. 見つからなければ、コード生成器に URL を渡してコードを作り、保存先に「コード → URL」を書き留める
+4. 見つからなければ、コード生成器に URL を渡してコードを作る。そのコードで違う URL が引けたら `CodeCollisionError` を投げる。引けなければ、保存先に「コード → URL」を書き留める
 5. コードを返し、`Cli.run` が標準出力に表示して 0 を返す。`InvalidUrlError` なら、`Cli.run` がメッセージを標準エラー出力に出して 1 を返す
 
 ### resolve

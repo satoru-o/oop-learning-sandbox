@@ -121,3 +121,14 @@ def test_resolveで保存先のURLが書き換えられていたらURLを出さ�
     assert "xyz789" in captured.err
     assert "evil" not in captured.err
     assert captured.out == ""
+
+
+def test_shortenでコードがほかのURLと重なるとメッセージを標準エラー出力に出して1を返す(capsys):
+    cli = make_cli()
+    cli.run(["shorten", "https://example.com/very/long/path"])
+    capsys.readouterr()
+    exit_code = cli.run(["shorten", "https://example.com/another/path"])
+    captured = capsys.readouterr()
+    assert exit_code == 1
+    assert "abc123" in captured.err
+    assert captured.out == ""

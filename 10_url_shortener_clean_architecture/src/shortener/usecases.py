@@ -1,6 +1,6 @@
 from typing import Protocol
 
-from shortener.domain import CodeNotFoundError, Url, UrlTamperedError
+from shortener.domain import CodeCollisionError, CodeNotFoundError, Url, UrlTamperedError
 
 
 class CodeGenerator(Protocol):
@@ -36,6 +36,9 @@ class ShortenUrl:
 
         # URL が新規ならば新しく code を発行し登録
         code = self._generator.generate(valid_url.value)
+        # find_code で見つからなかったので、このコードで引けるのは違う URL。上書きしない
+        if self._repository.find(code) is not None:
+            raise CodeCollisionError(code)
         self._repository.save(code, valid_url.value)
         return code
 

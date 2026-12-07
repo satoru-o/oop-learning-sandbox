@@ -1,7 +1,12 @@
 import argparse
 import sys
 
-from shortener.domain import CodeNotFoundError, InvalidUrlError, UrlTamperedError
+from shortener.domain import (
+    CodeCollisionError,
+    CodeNotFoundError,
+    InvalidUrlError,
+    UrlTamperedError,
+)
 from shortener.usecases import ResolveUrl, ShortenUrl, UrlRepositoryError
 
 
@@ -18,6 +23,9 @@ class Cli:
                 generated_code = self._shorten_url.execute(args.url)
             except InvalidUrlError as e:
                 print(f"不正な URL です: {_printable(str(e))}", file=sys.stderr)
+                return 1
+            except CodeCollisionError as e:
+                print(f"コードがほかの URL と重なりました: {_printable(str(e))}", file=sys.stderr)
                 return 1
             except UrlRepositoryError as e:
                 print(f"保存先のファイルを読めません: {_printable(str(e))}", file=sys.stderr)

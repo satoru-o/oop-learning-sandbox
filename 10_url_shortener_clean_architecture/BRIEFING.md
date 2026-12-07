@@ -507,3 +507,27 @@
   - `shorten https://example.com/very/long/path` → `ucpJ5q7`、`resolve ucpJ5q7` → 元の URL、終了コード 0
   - `urls.json` の URL を `https://evil.example.com` に書き換えて `resolve ucpJ5q7` → `保存先の URL が書き換えられています: ucpJ5q7`、終了コード 1。書き換えられた URL は出ない
   - 書き換える前のファイルでも、`SHORTENER_SALT` だけ替えて `resolve` すると、同じメッセージで終了コード 1。ソルトを替えると、前のコードはすべて書き換えとみなされる
+
+### T12：作ったコードが、違う URL ですでに使われていたら例外を投げる
+
+- 今起きること：`ShortenUrl.execute` は、`find_code` で見つからなければ `generate` でコードを作り、そのまま `save` する。違う URL が同じコードになると（ぶつかると）、前の URL を黙って上書きする。前の URL のコードを配った相手は、`resolve` で別の URL にたどり着く。T16 のあとは、上書きされた側を `resolve` すると計算が合わないので `UrlTamperedError` になる
+- ぶつかる確率：62種類7文字で、10万件のうちどこかがぶつかるのは約0.14%（`notes/truncated-hash-collision.md`）
+- ハッシュから作るので、作り直しても同じコードになる。作り直しはできない（同じノートの4節）
+- 触るファイル：
+  - `tests/test_usecases_ca.py`・`tests/test_cli_ca.py`：Claude が Red のテストを足す
+  - `src/shortener/domain.py`：ぶつかったことを表す例外を足す
+  - `src/shortener/usecases.py`：`ShortenUrl.execute`
+  - `src/shortener/cli.py`：`Cli.run` の `shorten`
+- Test List：
+  - [x] いつも `"abc123"` を返す生成器で URL A を短縮したあと、URL B を短縮すると `CodeCollisionError` が投げられ、メッセージに `"abc123"` が入る。`find("abc123")` は A のまま
+  - [x] `Cli.run` で同じことをすると、2回目はメッセージを標準エラー出力に出して 1 を返す
+- 決めたこと：
+  - 例外クラス `CodeCollisionError` は domain の `domain.py` に置く。「1つのコードは1つの URL にだけ使う」はコードと URL の組についての決まり（0019 の `UrlTamperedError` と同じ）
+  - `ShortenUrl.execute` は、`generate` のあと `find(code)` で確かめ、見つかれば `CodeCollisionError(code)` を投げる。`find_code` で見つからなかったあとなので、見つかったのは違う URL
+  - ぶつかった URL は短縮できないままにする。コードを長くするなどの逃げ道は、確率が低いので作らない
+- Red：`test_usecases_ca.py` は `CodeCollisionError` を import できずに落ちた。`test_cli_ca.py` の新しいテストは、2回目の `shorten` が上書きして 0 を返し、`assert 0 == 1` で落ちた
+- Green で書いたこと：
+  - `domain.py` に `CodeCollisionError` を足した
+  - `ShortenUrl.execute` が `generate` のあと `self._repository.find(code)` で確かめ、`None` でなければ `CodeCollisionError(code)` を投げる
+  - `Cli.run` の `shorten` が受けて、`コードがほかの URL と重なりました: <コード>` を出して 1 を返す
+- シェルでは確かめていない。本物の `HashCodeGenerator` でぶつかる2つの URL を探すには、数百万件の計算が要るため。テストの `FixedCodeGenerator` で確かめた
