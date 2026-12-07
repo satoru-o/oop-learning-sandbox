@@ -15,11 +15,11 @@ def create_cli() -> Cli:
     if not SHORTENER_DATA_FILE:
         raise ValueError("環境変数 SHORTENER_DATA_FILE が存在しません")
 
+    generator = HashCodeGenerator(salt=SHORTENER_SALT)
     repository = JsonFileUrlRepository(path=SHORTENER_DATA_FILE)
     return Cli(
-        shorten_url=ShortenUrl(generator=HashCodeGenerator(
-            salt=SHORTENER_SALT), repository=repository),
-        resolve_url=ResolveUrl(repository=repository)
+        shorten_url=ShortenUrl(generator=generator, repository=repository),
+        resolve_url=ResolveUrl(generator=generator, repository=repository)
     )
 
 

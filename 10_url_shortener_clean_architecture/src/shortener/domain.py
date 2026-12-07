@@ -10,6 +10,10 @@ class CodeNotFoundError(Exception):
     """存在しないコードエラー"""
 
 
+class UrlTamperedError(Exception):
+    """保存先の URL がコードと合わない（書き換えられた）エラー"""
+
+
 @dataclass(frozen=True)
 class Url:
     value: str

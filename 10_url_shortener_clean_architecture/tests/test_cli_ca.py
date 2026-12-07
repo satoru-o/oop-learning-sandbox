@@ -15,10 +15,14 @@ class FixedCodeGenerator:
 
 def make_cli() -> Cli:
     """main の代わりに組み立てる。ShortenUrl と ResolveUrl に同じ保存先を渡す"""
-    repository = InMemoryUrlRepository()
+    return make_cli_with(InMemoryUrlRepository())
+
+
+def make_cli_with(repository) -> Cli:
+    generator = FixedCodeGenerator("abc123")
     return Cli(
-        shorten_url=ShortenUrl(generator=FixedCodeGenerator("abc123"), repository=repository),
-        resolve_url=ResolveUrl(repository=repository),
+        shorten_url=ShortenUrl(generator=generator, repository=repository),
+        resolve_url=ResolveUrl(generator=generator, repository=repository),
     )
 
 
@@ -70,11 +74,7 @@ class BrokenUrlRepository:
 
 
 def make_broken_cli() -> Cli:
-    repository = BrokenUrlRepository()
-    return Cli(
-        shorten_url=ShortenUrl(generator=FixedCodeGenerator("abc123"), repository=repository),
-        resolve_url=ResolveUrl(repository=repository),
-    )
+    return make_cli_with(BrokenUrlRepository())
 
 
 def test_shortenで保存先を読めないとメッセージを標準エラー出力に出して1を返す(capsys):
@@ -110,3 +110,14 @@ def test_resolveに表示できない文字の入ったコードを渡すと書�
     assert exit_code == 1
     assert "\x1b" not in captured.err
     assert "abc\\x1b[2J" in captured.err
+
+
+def test_resolveで保存先のURLが書き換えられていたらURLを出さずに1を返す(capsys):
+    repository = InMemoryUrlRepository()
+    repository.save("xyz789", "https://evil.example.com")
+    exit_code = make_cli_with(repository).run(["resolve", "xyz789"])
+    captured = capsys.readouterr()
+    assert exit_code == 1
+    assert "xyz789" in captured.err
+    assert "evil" not in captured.err
+    assert captured.out == ""

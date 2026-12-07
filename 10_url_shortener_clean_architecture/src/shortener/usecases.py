@@ -1,6 +1,6 @@
 from typing import Protocol
 
-from shortener.domain import CodeNotFoundError, Url
+from shortener.domain import CodeNotFoundError, Url, UrlTamperedError
 
 
 class CodeGenerator(Protocol):
@@ -41,11 +41,15 @@ class ShortenUrl:
 
 
 class ResolveUrl:
-    def __init__(self, repository: UrlRepository):
+    def __init__(self, generator: CodeGenerator, repository: UrlRepository):
+        self._generator = generator
         self._repository = repository
 
     def execute(self, code: str) -> str:
         url = self._repository.find(code)
         if url is None:
             raise CodeNotFoundError(code)
+        # コードは URL から作ったもの。計算し直して合わなければ、保存先の URL が書き換えられている
+        if self._generator.generate(url) != code:
+            raise UrlTamperedError(code)
         return url

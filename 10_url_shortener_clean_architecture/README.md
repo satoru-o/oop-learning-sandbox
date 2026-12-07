@@ -86,6 +86,7 @@ uv run --env-file 10_url_shortener_clean_architecture/.env python -m shortener.m
 - `.env` は `.gitignore` に入っています。ソルトを知られると、`urls.json` を書き換えた人が、合うコードを自分で計算できてしまうためです
 - 作ったら `chmod 600 10_url_shortener_clean_architecture/.env` で、持ち主だけが読める権限にします
 - `.env` の中では `${HOME}` は展開されますが、`~` は展開されません
+- ソルトを替えると、前に作ったコードは `resolve` で「保存先の URL が書き換えられています」になります。`resolve` のときに、ソルトで URL からコードを計算し直して確かめているためです。ソルトを替えるときは、`urls.json` を消して作り直します
 - 同じ名前の環境変数をコマンドの先頭でも渡すと、そちらが使われます（例：`SHORTENER_DATA_FILE=/tmp/urls.json uv run --env-file ...`）
 
 - うまくいったら、結果を標準出力に出して、終了コード 0 で終わります

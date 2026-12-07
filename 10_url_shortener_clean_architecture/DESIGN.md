@@ -14,7 +14,8 @@
 | `InvalidUrlError` | domain | `domain.py` | 不正な URL を作ろうとしたときの例外 | 済 |
 | `CodeNotFoundError` | domain | `domain.py` | 保存先にないコードで URL を取り出そうとしたときの例外 | 済 |
 | `ShortenUrl` | usecases | `usecases.py` | URL を受け取って `Url` で検査し、コードを作って保存先に書き留め、コードを返す。すでに短縮してある URL なら、そのときのコードを返す | 済 |
-| `ResolveUrl` | usecases | `usecases.py` | コードを受け取り、保存先を見に行って元の URL を返す | 済 |
+| `UrlTamperedError` | domain | `domain.py` | 保存先の URL から計算し直したコードが、引いたコードと合わないときの例外（ファイルが書き換えられた） | 済 |
+| `ResolveUrl` | usecases | `usecases.py` | コードを受け取り、保存先を見に行って元の URL を返す。コード生成器で URL からコードを計算し直し、合わなければ `UrlTamperedError` を投げる | 済 |
 | `CodeGenerator` | usecases | `usecases.py` | コード生成器の約束ごと（Protocol）。`generate(url)` で URL からコードを作る | 済 |
 | `UrlRepositoryError` | usecases | `usecases.py` | 保存先を読めないときの例外。`UrlRepository` を満たす保存先が投げ、`Cli` がメッセージと終了コード 1 に変える | 済 |
 | `UrlRepository` | usecases | `usecases.py` | 保存先の約束ごと（Protocol）。「書き留める」（`save`）、「コードから URL を引く」（`find`）、「URL からコードを引く」（`find_code`）ができる | 済 |
@@ -57,7 +58,8 @@ domain（Url / InvalidUrlError / CodeNotFoundError）
 ### resolve
 1. `Cli.run` が引数からコードを受け取り、`ResolveUrl` に渡す
 2. `ResolveUrl` が保存先を見に行く
-3. 見つかれば URL を返し、`Cli.run` が標準出力に表示して 0 を返す。なければ `CodeNotFoundError` を投げ、`Cli.run` がメッセージを標準エラー出力に出して 1 を返す
+3. 見つかれば、コード生成器で URL からコードを計算し直す。引いたコードと合わなければ `UrlTamperedError` を投げ、`Cli.run` がメッセージを標準エラー出力に出して 1 を返す
+4. 合えば URL を返し、`Cli.run` が標準出力に表示して 0 を返す。なければ `CodeNotFoundError` を投げ、`Cli.run` がメッセージを標準エラー出力に出して 1 を返す
 
 ## 4. まだ決めていないこと
 

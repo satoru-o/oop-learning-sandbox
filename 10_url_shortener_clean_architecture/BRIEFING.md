@@ -474,3 +474,36 @@
 - 確かめた結果（Claude のシェル）：
   - `shorten $'https://example.com/a\e]0;hacked\ab'` → `不正な URL です: https://example.com/a\x1b]0;hacked\x07b`、終了コード 1。ESC そのものは出ない
   - サブコマンドの位置に ESC を入れると、argparse が `invalid choice: '\x1b[2J'` と出す。argparse は値を `repr` で書くので、もともと ESC そのものは出ない
+
+### T16：`resolve` のときに `generate(url)` を計算し直し、コードと合わなければ、ファイルが書き換えられたとみなす
+
+- 今起きること：`urls.json` の `"abc1234": "https://example.com"` を手で `"abc1234": "https://evil.example.com"` に書き換えると、`resolve abc1234` が `https://evil.example.com` を出す。T15 でほかの利用者は書き換えられなくなったが、持ち主本人は書き換えられる
+- 見つけ方（`notes/json-file-holes.md` の3節）：コードは、ソルトを鍵にした URL の HMAC から作っている（0011）。`resolve` のときに `generate(url)` を計算し直してコードと比べれば、書き換えがわかる。ソルトを知らない人は、計算の合うコードと URL の組を作れない
+- 使う側：`Cli.run` の `resolve` が `ResolveUrl.execute(code)` を呼ぶ。`ResolveUrl` はいま保存先だけを受け取っている
+- 触るファイル：
+  - `tests/test_usecases_ca.py`・`tests/test_cli_ca.py`：Claude が Red のテストを足し、`ResolveUrl(...)` の呼び出しに `generator=` を足す
+  - `src/shortener/domain.py`：書き換えを表す例外を足す
+  - `src/shortener/usecases.py`：`ResolveUrl`
+  - `src/shortener/cli.py`：`Cli.run`
+  - `src/shortener/main.py`：`ResolveUrl` に `ShortenUrl` と同じ `HashCodeGenerator` を渡す
+- Test List：
+  - [x] 保存先に `"xyz789"` → URL を書いておき、いつも `"abc123"` を返す生成器を渡した `ResolveUrl` で `"xyz789"` を引くと、`UrlTamperedError` が投げられ、メッセージに `"xyz789"` が入る
+  - [x] `HashCodeGenerator` と `JsonFileUrlRepository` で短縮したあと、ファイルの URL を書き換えると、`resolve` が `UrlTamperedError` を投げる
+  - [x] 保存先が `UrlTamperedError` になると、`Cli.run` の `resolve` はメッセージを標準エラー出力に出して 1 を返し、書き換えられた URL を標準出力に出さない
+- 決めたこと：
+  - 例外クラス `UrlTamperedError` は domain の `domain.py` に、`CodeNotFoundError` と並べて置く。「コードは URL から作ったものと合う」は、コードと URL の組についての決まりで、`CodeNotFoundError` と同じく `ResolveUrl` が投げる
+  - `ResolveUrl` は `__init__` でキーワード引数 `generator` を受け取る。`ShortenUrl` と同じ `CodeGenerator`（Protocol）
+  - 合わなかったときは、書き換えられた URL を表示しない。メッセージにはコードだけを入れる
+  - `ShortenUrl` は変えない。`find_code` で見つかったコードが計算と合わなくても、そのまま返す。そのコードは `resolve` で止まる
+  - ソルトを替えると、前に作ったコードはどれも計算と合わなくなり、`resolve` で書き換えとみなされる。ソルトを替えるときは `urls.json` を作り直す。README に書く
+- Red：テストを足した時点で、`from shortener.domain import ... UrlTamperedError` が `ImportError` になり、`test_usecases_ca.py` が集められずに落ちた
+- Green で書いたこと：
+  - `domain.py` に `UrlTamperedError` を足した
+  - `ResolveUrl.__init__` が `generator` を受け取り、`execute` が `find` のあとで `self._generator.generate(url) != code` なら `UrlTamperedError(code)` を投げる
+  - `Cli.run` の `resolve` が `UrlTamperedError` を受け、`保存先の URL が書き換えられています: <コード>` を出して 1 を返す
+  - main の `create_cli()` が `HashCodeGenerator` を1つ作り、`ShortenUrl` と `ResolveUrl` の両方に渡す
+- テストで直したこと：`ResolveUrl(repository=...)` の呼び出しすべてに `generator=` を足した。`test_cli_ca.py` は、保存先を受け取って組み立てる `make_cli_with(repository)` にまとめた
+- 確かめた結果（Claude のシェル）：
+  - `shorten https://example.com/very/long/path` → `ucpJ5q7`、`resolve ucpJ5q7` → 元の URL、終了コード 0
+  - `urls.json` の URL を `https://evil.example.com` に書き換えて `resolve ucpJ5q7` → `保存先の URL が書き換えられています: ucpJ5q7`、終了コード 1。書き換えられた URL は出ない
+  - 書き換える前のファイルでも、`SHORTENER_SALT` だけ替えて `resolve` すると、同じメッセージで終了コード 1。ソルトを替えると、前のコードはすべて書き換えとみなされる
