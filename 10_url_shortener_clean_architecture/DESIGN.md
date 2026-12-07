@@ -68,6 +68,7 @@ domain（Url / InvalidUrlError / CodeNotFoundError）
 ## 4. まだ決めていないこと
 
 - コードの型: `str` のままか、`ShortCode` という値オブジェクトにするか
-- `-` で始まるコードを `resolve` できるようにする手当て（T9c）
+
+`-` で始まるコードは、T9c でコードを英数字だけにしたので出てこない（ADR 0011）。
 
 ユースケースの戻り値（README の問4）は、T4 で `str` に決めた。`ShortenUrl.execute` も `ResolveUrl.execute` も `str` を返す
