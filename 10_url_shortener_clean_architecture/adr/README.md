@@ -47,3 +47,4 @@
 | [0019](0019-resolve-url-recomputes-code-to-detect-tampering.md) | `ResolveUrl` は URL からコードを計算し直し、合わなければ `UrlTamperedError` を投げる | accepted |
 | [0020](0020-code-collision-raises-instead-of-overwriting.md) | 作ったコードが違う URL ですでに使われていたら、上書きせずに `CodeCollisionError` を投げる | accepted |
 | [0021](0021-file-lock-around-save.md) | `save` の読む → 足す → 書くは、`<パス>.lock` に `fcntl.flock` でロックを取って行う | accepted |
+| [0022](0022-http-entry-with-http-server.md) | HTTP の入口は `http.server` で作り、ユースケースはサーバーに持たせ、`127.0.0.1` だけで待ち受ける | accepted |
