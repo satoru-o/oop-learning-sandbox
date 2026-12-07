@@ -1,7 +1,10 @@
+import fcntl
 import hmac
 import json
 import os
 import string
+from collections.abc import Iterator
+from contextlib import contextmanager
 
 from shortener.usecases import UrlRepositoryError
 
@@ -34,13 +37,16 @@ class JsonFileUrlRepository:
         if directory:
             # ディレクトリがなければ持ち主だけの権限で作る。もうあれば何もしない
             os.makedirs(directory, mode=0o700, exist_ok=True)
-        if not os.path.exists(self._path):
-            self._write({})
+        with self._lock():
+            if not os.path.exists(self._path):
+                self._write({})
 
     def save(self, code: str, url: str) -> None:
-        data = self._load()
-        data[code] = url
-        self._write(data)
+        # 読んでから書くまでのあいだに、ほかのプログラムやスレッドが書くと、その1件が消える
+        with self._lock():
+            data = self._load()
+            data[code] = url
+            self._write(data)
 
     def find(self, code: str) -> str | None:
         return self._load().get(code)
@@ -63,6 +69,17 @@ class JsonFileUrlRepository:
         ):
             raise UrlRepositoryError(f'{self._path}（{{"コード": "URL"}} の形ではありません）')
         return data
+
+    @contextmanager
+    def _lock(self) -> Iterator[None]:
+        # urls.json は os.replace で毎回別のファイルに入れ替わるので、ロックは別の .lock に取る
+        fd = os.open(self._path + ".lock", os.O_WRONLY | os.O_CREAT, 0o600)
+        try:
+            fcntl.flock(fd, fcntl.LOCK_EX)
+            yield
+        finally:
+            # 閉じるとロックも外れる
+            os.close(fd)
 
     def _write(self, data: dict[str, str]) -> None:
         # 別のファイルに書き終えてから名前を付け替え、半分だけ書かれたファイルを残さない

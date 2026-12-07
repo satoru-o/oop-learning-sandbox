@@ -1,5 +1,7 @@
+import multiprocessing
 import re
 import stat
+from concurrent.futures import ProcessPoolExecutor, ThreadPoolExecutor
 
 import pytest
 from shortener.adapters import (
@@ -189,3 +191,42 @@ def test_JSONファイルの保存先は前の失敗で残った一時ファイ�
     tmp.chmod(0o644)
     JsonFileUrlRepository(path=str(path)).save("abc123", "https://example.com/very/long/path")
     assert stat.S_IMODE(path.stat().st_mode) == 0o600
+
+
+WORKERS = 8
+SAVES_PER_WORKER = 20
+
+
+def save_many(path: str, worker: int) -> None:
+    """1つのプロセスかスレッドで、ほかと重ならないコードを SAVES_PER_WORKER 件書き留める"""
+    repository = JsonFileUrlRepository(path=path)
+    for i in range(SAVES_PER_WORKER):
+        repository.save(f"w{worker}n{i}", f"https://example.com/{worker}/{i}")
+
+
+def assert_all_saved(path: str) -> None:
+    repository = JsonFileUrlRepository(path=path)
+    for worker in range(WORKERS):
+        for i in range(SAVES_PER_WORKER):
+            assert repository.find(f"w{worker}n{i}") == f"https://example.com/{worker}/{i}"
+
+
+def test_JSONファイルの保存先は別々のプロセスが同時に書き留めても1件も消えない(tmp_path):
+    path = str(tmp_path / "urls.json")
+    # 別々に起動した shorten を、fork で作った別々のプロセスで再現する
+    with ProcessPoolExecutor(WORKERS, mp_context=multiprocessing.get_context("fork")) as executor:
+        list(executor.map(save_many, [path] * WORKERS, range(WORKERS)))
+    assert_all_saved(path)
+
+
+def test_JSONファイルの保存先は別々のスレッドが同時に書き留めても1件も消えない(tmp_path):
+    path = str(tmp_path / "urls.json")
+    # T11 の HTTP の入口は、リクエストごとにスレッドで動く
+    with ThreadPoolExecutor(WORKERS) as executor:
+        list(executor.map(save_many, [path] * WORKERS, range(WORKERS)))
+    assert_all_saved(path)
+
+
+def test_JSONファイルの保存先はロック用のファイルを持ち主だけの権限にする(tmp_path):
+    JsonFileUrlRepository(path=str(tmp_path / "urls.json"))
+    assert stat.S_IMODE((tmp_path / "urls.json.lock").stat().st_mode) == 0o600

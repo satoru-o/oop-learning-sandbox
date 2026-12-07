@@ -531,3 +531,32 @@
   - `ShortenUrl.execute` が `generate` のあと `self._repository.find(code)` で確かめ、`None` でなければ `CodeCollisionError(code)` を投げる
   - `Cli.run` の `shorten` が受けて、`コードがほかの URL と重なりました: <コード>` を出して 1 を返す
 - シェルでは確かめていない。本物の `HashCodeGenerator` でぶつかる2つの URL を探すには、数百万件の計算が要るため。テストの `FixedCodeGenerator` で確かめた
+
+### T14：2つの `shorten` が同時に動いても、片方の書いた1件が消えない（lost update を防ぐ）
+
+- 今起きること（Claude のシェルで、8つのプロセスが同じ `urls.json` に 20 件ずつ、別々のコードで `save` した）：
+  - 160 件のうち、残ったのは 29 件だった（lost update）
+  - `FileNotFoundError` が 47 回出た。プロセス A が `urls.json.tmp` を `os.replace` で付け替えたあと、プロセス B も同じ `.tmp` を付け替えようとして、もうなかった
+  - `urls.json` が `json.decoder.JSONDecodeError: Extra data: line 1 column 211 (char 210)` で読めなくなった。2つのプロセスが同じ `urls.json.tmp` を同時に開いて書き、片方の書いた中身のうしろに、もう片方の書いた残りがくっついた。T10 の原子的な書き込みは、1つのプログラムが途中で止まる場合は守れるが、2つが同時に書く場合は守れていなかった
+- 使う側：`ShortenUrl.execute` が `save` を呼ぶ。T11 の HTTP の入口はリクエストごとにスレッドで動くので、1つのプログラムの中でも `save` が同時に呼ばれる
+- 触るファイル：
+  - `tests/test_adapters_ca.py`：Claude が Red のテストを足す
+  - `src/shortener/adapters.py`：`JsonFileUrlRepository`
+- Test List：
+  - [x] 8つのプロセスが、同じパスの `JsonFileUrlRepository` に 20 件ずつ別々のコードで `save` すると、例外は出ず、終わったあとで 160 件すべてを `find` で引ける
+  - [x] 8つのスレッドで同じことをしても、160 件すべてを引ける（T11 のため）
+  - [x] `JsonFileUrlRepository` を作ると、`urls.json.lock` が権限 `600` でできる
+- 決めたこと：
+  - `save` の「読む → 1件足す → 書く」のあいだ、ほかのプログラムやスレッドが書かないように、ロックを取る
+  - ロックは `fcntl.flock` で、`<パス>.lock` というファイルに取る。`urls.json` そのものは `os.replace` で毎回別のファイルに入れ替わるので、ロックを取っても次の書き込みでは別のファイルになってしまう
+  - `.lock` も権限 `600` で作る。中身は空のまま、消さずに残す。消すと、消したあとに別のプログラムが作り直した `.lock` と、前の `.lock` で、ロックが2つに分かれる
+  - `__init__` でファイルを作るところも、ロックの中で「ないか」を確かめ直してから書く
+  - `find` と `find_code` は読むだけなので、ロックを取らない。`os.replace` で入れ替わるので、読む側には前の中身か新しい中身のどちらかが見える
+  - `fcntl` は Linux と macOS にしかない。このリポジトリは Dev Container（Linux）で動かすので、Windows は考えない
+- Red：プロセスのテストもスレッドのテストも、`FileNotFoundError: [Errno 2] No such file or directory: '.../urls.json.tmp' -> '.../urls.json'` で落ちた。2回続けて走らせ、2回とも落ちた
+- Green で書いたこと：
+  - `_lock()` を `contextlib.contextmanager` で作った。`os.open(<パス>.lock, os.O_WRONLY | os.O_CREAT, 0o600)` で開き、`fcntl.flock(fd, fcntl.LOCK_EX)` でロックを取り、`with` を抜けると `os.close(fd)` でロックが外れる
+  - `save` の「`_load` → 1件足す → `_write`」を `with self._lock():` の中に入れた
+  - `__init__` の「ファイルがなければ `{}` を書く」も `with self._lock():` の中に入れた
+  - `fcntl.flock` は、同じプログラムの中のスレッドどうしでも効く。`_lock()` を呼ぶたびに `os.open` で `.lock` を開き直すので、スレッドごとに別々に開いたファイルになり、ロックが取り合いになる
+- 確かめた結果：Green のあとテストを5回続けて走らせ、5回とも通った。再現用のスクリプトでも 160 件すべてが残り、例外は出なかった
