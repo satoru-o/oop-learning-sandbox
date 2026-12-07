@@ -43,3 +43,4 @@
 | [0015](0015-json-file-repository-creates-directory-with-700.md) | `JsonFileUrlRepository` は、`SHORTENER_DATA_FILE` のディレクトリがなければ権限 `700` で作る | accepted |
 | [0016](0016-url-repository-error-in-usecases.md) | 保存先を読めないことは usecases の `UrlRepositoryError` で表し、`Cli` が終了コード 1 に変える | accepted |
 | [0017](0017-json-file-written-with-600.md) | JSON ファイルは、権限 `600` で作った `.tmp` に書いてから付け替える | accepted |
+| [0018](0018-url-rejects-unprintable-and-cli-escapes-messages.md) | 表示できない文字の入った URL は `Url` が断り、`Cli` はエラーメッセージの表示できない文字を書き換えて出す | accepted |
