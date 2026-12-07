@@ -67,10 +67,26 @@ uv run pytest 10_url_shortener_clean_architecture
 
 CLI も、リポジトリの一番上で起動します。ソルトは環境変数 `SHORTENER_SALT` で、保存先の JSON ファイルのパスは環境変数 `SHORTENER_DATA_FILE` で渡します。
 
+毎回打たなくて済むように、環境変数は `10_url_shortener_clean_architecture/.env` に書いておきます。
+
 ```bash
-SHORTENER_SALT=dev-salt SHORTENER_DATA_FILE=$HOME/.local/share/shortener/urls.json PYTHONPATH=10_url_shortener_clean_architecture/src uv run python -m shortener.main shorten https://example.com/very/long/path
-SHORTENER_SALT=dev-salt SHORTENER_DATA_FILE=$HOME/.local/share/shortener/urls.json PYTHONPATH=10_url_shortener_clean_architecture/src uv run python -m shortener.main resolve <コード>
+# 10_url_shortener_clean_architecture/.env
+SHORTENER_SALT=<自分で決めたソルト>
+SHORTENER_DATA_FILE=${HOME}/.local/share/shortener/urls.json
+PYTHONPATH=10_url_shortener_clean_architecture/src
 ```
+
+`uv run --env-file` が `.env` を読み、書いてある環境変数を足してから Python を起動します。
+
+```bash
+uv run --env-file 10_url_shortener_clean_architecture/.env python -m shortener.main shorten https://example.com/very/long/path
+uv run --env-file 10_url_shortener_clean_architecture/.env python -m shortener.main resolve <コード>
+```
+
+- `.env` は `.gitignore` に入っています。ソルトを知られると、`urls.json` を書き換えた人が、合うコードを自分で計算できてしまうためです
+- 作ったら `chmod 600 10_url_shortener_clean_architecture/.env` で、持ち主だけが読める権限にします
+- `.env` の中では `${HOME}` は展開されますが、`~` は展開されません
+- 同じ名前の環境変数をコマンドの先頭でも渡すと、そちらが使われます（例：`SHORTENER_DATA_FILE=/tmp/urls.json uv run --env-file ...`）
 
 - うまくいったら、結果を標準出力に出して、終了コード 0 で終わります
 - 不正な URL や保存先にないコードなら、メッセージを標準エラー出力に出して、終了コード 1 で終わります

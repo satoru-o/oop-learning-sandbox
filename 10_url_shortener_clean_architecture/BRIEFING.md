@@ -313,3 +313,61 @@
   - `find_code` が `for saved_code, saved_url in loaded:` で回していた。`dict` をそのまま回すとキーだけが出てくるので、`"abc123"` を2つに分けようとして `ValueError` になった。`.items()` にした
   - `find` と `find_code` に同じ3行（開いて `json.load`）があったので、`_load` にまとめた
   - import に `os` を足し、`hmac` / `json` / `os` / `string` のアルファベット順にそろえた
+
+### T17：`SHORTENER_DATA_FILE` のディレクトリがないとき、トレースバックを出さずに止まる
+
+- 今起きること（Claude のシェルで、`SHORTENER_DATA_FILE=.../nodir/urls.json` にして `shorten https://example.com` を打った。`nodir` は存在しない）：
+  - main の `create_cli()` が `JsonFileUrlRepository(path=...)` を作る
+  - `JsonFileUrlRepository.__init__` は、ファイルがないので `self._write({})` を呼ぶ
+  - `_write` の `open(tmp_path, "w", ...)` が `FileNotFoundError: [Errno 2] No such file or directory: '.../nodir/urls.json.tmp'` を投げる
+  - main は `ValueError` しか `except` していないので、トレースバックが出る。終了コードは 1
+- いつ当たるか：XDG の決まりどおり `SHORTENER_DATA_FILE=~/.local/share/shortener/urls.json` にすると、`~/.local/share/shortener/` は最初は存在しないので、初めて起動した利用者がここに当たる。パスを打ち間違えたときも当たる
+- 使う側：main の `create_cli()` が `JsonFileUrlRepository(path=SHORTENER_DATA_FILE)` を呼ぶ。`__main__` のブロックが `create_cli()` の例外を受けて、メッセージと終了コードに変える
+- 入力が流れ着く先：`SHORTENER_DATA_FILE` の値は、`open` と `os.replace` に渡るファイルのパスになる。この値は `shorten` に渡される URL とは違い、プログラムを起動する人が自分で設定する
+- 触るファイル：
+  - `tests/test_adapters_ca.py`：Claude が Red のテストを足す。`tmp_path / "nodir" / "urls.json"` のように、存在しないディレクトリの中のパスを渡す
+  - `src/shortener/adapters.py`：Green で `JsonFileUrlRepository.__init__` を直す
+  - `README.md`：「実行方法」の「ディレクトリは作らないので、先に `mkdir -p` で作っておく」を消す
+  - `src/shortener/main.py`：変わらない
+- Test List：
+  - [ ] 存在しないディレクトリの中のパス（`tmp_path / "nodir" / "urls.json"`）で `JsonFileUrlRepository` を作ると、ディレクトリとファイルができる
+  - [ ] 2段続けて存在しないパス（`tmp_path / "a" / "b" / "urls.json"`）でも、ディレクトリとファイルができる。初めて使うマシンでは `~/.local/share/` もないことがある
+  - [ ] 作ったディレクトリ（ファイルのすぐ上のディレクトリ）の権限が `700` になる
+  - [ ] 権限 `755` のディレクトリがもうあるとき、その中のパスで作ると、ファイルはでき、ディレクトリの権限は `755` のまま変わらない
+  - [ ] 作ったあと、`save` したコードを `find` で引ける（作ったディレクトリに書き込める）
+- 決めたこと：
+  - ディレクトリがなければ、`JsonFileUrlRepository.__init__` が作る。あれば、そのまま使う。利用者に `mkdir -p` を打たせない
+  - `SHORTENER_DATA_FILE` は残す。毎回打つのが面倒なので、`.env` に書いて `uv run --env-file` で渡す（T19）
+  - 作るディレクトリの権限は `700`（持ち主だけ）。ディレクトリでは `x` がないと中のファイルを開けないので、ファイルと同じ `600` にはしない。Claude のシェルで `mode=0o600` のディレクトリに `urls.json.tmp` を開くと `PermissionError` になった
+  - もうあるディレクトリの権限には触らない
+  - ファイルの権限 `600` は T15 に残す
+  - `/root/shortener` のように、自分に書き込み権限がない場所の下で起きる `PermissionError` は扱わない。`SHORTENER_DATA_FILE` を設定するのは起動する本人で、そういう場所は指定しないため
+  - `JsonFileUrlRepository` の動きとして、`tests/test_adapters_ca.py` でテストする。main は変わらない
+- 知っておくこと：`os.makedirs("x/y/z", mode=0o700)` で `mode` が効くのは、いちばん奥の `z` だけ。途中の `x` と `x/y` は、Claude のシェル（umask `0022`）では `755` になった
+
+### T19：環境変数を `.env` に書き、`uv run --env-file` で渡せる（T17 の前にやる）
+
+- きっかけ：T17 の打ち合わせで、ユーザーが「`SHORTENER_DATA_FILE` は残すが、いちいち設定するのが面倒」と言った
+- 仕組み：`uv run --env-file <ファイル>` は、ファイルを1行ずつ読み、`名前=値` を環境変数に足してから Python を起動する。main は今までどおり `os.getenv` で読むだけなので、`main.py` は変わらない
+- Claude のシェルで確かめた動き：
+  - `#` で始まる行はコメントとして飛ばす。`"..."` で囲んだ値は引用符を外す
+  - `${HOME}` と `$HOME` は展開される。`~` は展開されない
+  - 同じ名前をコマンドの先頭でも渡すと、そちらが使われる（`FOO=from-shell uv run --env-file ...` → `from-shell`）
+  - 値が入るのは、`uv` が起動した Python の中だけ。打っているシェルには残らない
+- 触るファイル：
+  - `.gitignore`（リポジトリの一番上）：`.env` を足す
+  - `README.md`：「実行方法」を `.env` と `uv run --env-file` を使う形に書き換える
+  - `10_url_shortener_clean_architecture/.env`：ユーザーが作る。git には入らない
+- 決めたこと：
+  - `python-dotenv` は使わない。依存ライブラリが増え、main で `load_dotenv()` を呼ぶことになるため
+  - `.env` は `.gitignore` に入れる。ソルトがコミットに入ると、`urls.json` を書き換えた人が合うコードを計算でき、T16 の書き換えの検出が効かなくなる
+  - README のソルトは `<自分で決めたソルト>` にする。前の README に書いていた `dev-salt` は git の履歴に残っているので、本当に使うソルトにはしない
+  - `.env` の権限は `600` にする。ユーザーが作った `.env` は `644` で、同じマシンのほかの利用者もソルトを読めた。`chmod 600` は git に入らないので、README に手順として書く
+- 確かめること（ユーザーが Dev Container のシェルで打つ）：
+  - [x] `git status` に `.env` が出てこない
+  - [x] `uv run --env-file 10_url_shortener_clean_architecture/.env python -m shortener.main shorten https://example.com/very/long/path` がコードを出し、終了コード 0
+  - [x] 出てきたコードを `resolve` に渡すと、元の URL が出る
+- 確かめた結果：
+  - ユーザーが `secrets.token_urlsafe(32)` でソルトを作って `.env` に書いた。Claude は値を見ずに、43 文字で `dev-salt` でないことだけを確かめた
+  - Claude のシェルで、`SHORTENER_DATA_FILE` だけコマンドの先頭で作業用のパスに替えて打った。`shorten https://example.com/very/long/path` → `ucpJ5q7`、`resolve ucpJ5q7` → 元の URL。どちらも終了コード 0
+  - `chmod 600` のあとも、`uv` は `.env` を読めた（持ち主の `vscode` として動くため）
